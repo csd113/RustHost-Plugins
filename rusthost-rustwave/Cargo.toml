@@ -1,0 +1,12 @@
+[package]
+name = "rusthost-rustwave"
+version = "0.1.0"
+description = "RustWave audio and Bluetooth mesh integration for RustHost"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

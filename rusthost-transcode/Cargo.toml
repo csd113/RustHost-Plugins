@@ -1,0 +1,12 @@
+[package]
+name = "rusthost-transcode"
+version = "0.1.0"
+description = "Video and audio transcoding for RustHost"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

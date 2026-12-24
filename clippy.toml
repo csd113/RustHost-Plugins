@@ -1,0 +1,13 @@
+# The RustHost core rules that apply to any plugin. A plugin with its own
+# constraints can add a clippy.toml in its directory; it replaces this file for
+# that plugin, so repeat these entries there.
+await-holding-invalid-types = [
+    { path = "tokio::sync::watch::Ref", reason = "Clone the value before awaiting." },
+]
+
+disallowed-methods = [
+    { path = "std::env::args", reason = "Use args_os and reject non-UTF-8 input without panicking." },
+    { path = "tokio::sync::Mutex::blocking_lock", reason = "Use lock().await on runtime workers." },
+    { path = "tokio::sync::RwLock::blocking_read", reason = "Use read().await on runtime workers." },
+    { path = "tokio::sync::RwLock::blocking_write", reason = "Use write().await on runtime workers." },
+]

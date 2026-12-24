@@ -1,0 +1,12 @@
+[package]
+name = "rusthost-dashboard"
+version = "0.1.0"
+description = "Native desktop dashboard for RustHost"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
