@@ -6,6 +6,10 @@ use tokio::{io::duplex, time::Instant};
 use super::*;
 
 const IDLE: Duration = Duration::from_secs(60);
+const LIMITS: Limits = Limits {
+    first_byte: IDLE,
+    idle: IDLE,
+};
 const PIPE_BYTES: usize = 1024;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -18,7 +22,7 @@ fn data(bytes: usize) -> Vec<u8> {
 async fn the_answer_arrives_whole_and_ends_the_connection() -> TestResult {
     let (mut browser, visitor) = duplex(PIPE_BYTES);
     let (site, mut server) = duplex(PIPE_BYTES);
-    let task = tokio::spawn(forward(visitor, async { Ok(site) }, IDLE));
+    let task = tokio::spawn(forward(visitor, async { Ok(site) }, LIMITS));
     let (request, answer) = (data(100_000), data(300_000));
 
     let sent = answer.clone();
@@ -48,7 +52,7 @@ async fn a_silent_visitor_takes_no_connection_of_the_site() -> TestResult {
         opened = true;
         Err::<tokio::io::DuplexStream, _>(io::ErrorKind::ConnectionRefused.into())
     };
-    let result = forward(visitor, open, IDLE).await;
+    let result = forward(visitor, open, LIMITS).await;
     assert_eq!(
         result.map_err(|error| error.kind()),
         Err(io::ErrorKind::TimedOut)
@@ -61,7 +65,7 @@ async fn a_silent_visitor_takes_no_connection_of_the_site() -> TestResult {
 async fn only_a_connection_without_any_progress_times_out() -> TestResult {
     let (mut browser, visitor) = duplex(PIPE_BYTES);
     let (site, mut server) = duplex(PIPE_BYTES);
-    let task = tokio::spawn(forward(visitor, async { Ok(site) }, IDLE));
+    let task = tokio::spawn(forward(visitor, async { Ok(site) }, LIMITS));
     browser.write_all(b"GET").await?;
 
     // One direction is silent all the time, but the other one is not.
@@ -85,7 +89,7 @@ async fn only_a_connection_without_any_progress_times_out() -> TestResult {
 async fn a_slow_visitor_slows_the_site_down() -> TestResult {
     let (mut browser, visitor) = duplex(PIPE_BYTES);
     let (site, mut server) = duplex(PIPE_BYTES);
-    let _task = tokio::spawn(forward(visitor, async { Ok(site) }, IDLE));
+    let _task = tokio::spawn(forward(visitor, async { Ok(site) }, LIMITS));
     browser.write_all(b"GET").await?;
 
     let endless = async {
@@ -107,7 +111,7 @@ async fn a_slow_visitor_slows_the_site_down() -> TestResult {
 async fn the_site_learns_that_the_visitor_is_gone() -> TestResult {
     let (mut browser, visitor) = duplex(PIPE_BYTES);
     let (site, mut server) = duplex(PIPE_BYTES);
-    let task = tokio::spawn(forward(visitor, async { Ok(site) }, IDLE));
+    let task = tokio::spawn(forward(visitor, async { Ok(site) }, LIMITS));
     browser.write_all(b"GET").await?;
     drop(browser);
 
@@ -118,5 +122,53 @@ async fn the_site_learns_that_the_visitor_is_gone() -> TestResult {
     drop(server);
     task.await??;
     assert!(start.elapsed() < Duration::from_secs(1));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_visitor_who_takes_something_gets_everything() -> TestResult {
+    let (mut browser, visitor) = duplex(PIPE_BYTES);
+    let (site, mut server) = duplex(BUFFER_BYTES);
+    let task = tokio::spawn(forward(visitor, async { Ok(site) }, LIMITS));
+    browser.write_all(b"GET").await?;
+    let answer = data(2 * BUFFER_BYTES);
+    server.read_exact(&mut [0; 3]).await?;
+    let sent = answer.clone();
+    let server = tokio::spawn(async move { server.write_all(&sent).await });
+
+    // One full buffer takes much longer than the idle time.
+    let mut received = Vec::new();
+    let mut part = [0; PIPE_BYTES];
+    while received.len() < answer.len() {
+        tokio::time::sleep(IDLE.mul_f32(0.9)).await;
+        browser.read_exact(&mut part).await?;
+        received.extend(part);
+    }
+    assert!(received == answer, "the answer was changed or cut");
+    server.await??;
+    assert_eq!(browser.read(&mut part).await?, 0);
+    task.await??;
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_visitor_who_stops_reading_times_out() -> TestResult {
+    let (mut browser, visitor) = duplex(PIPE_BYTES);
+    let (site, mut server) = duplex(PIPE_BYTES);
+    let task = tokio::spawn(forward(visitor, async { Ok(site) }, LIMITS));
+    browser.write_all(b"GET").await?;
+    server.read_exact(&mut [0; 3]).await?;
+    let server = tokio::spawn(async move { server.write_all(&data(100_000)).await });
+
+    browser.read_exact(&mut [0; PIPE_BYTES]).await?;
+    let stalled = Instant::now();
+    let result = task.await?;
+    assert_eq!(
+        result.map_err(|error| error.kind()),
+        Err(io::ErrorKind::TimedOut)
+    );
+    assert_eq!(stalled.elapsed().as_secs(), IDLE.as_secs());
+    // The site is told, and does not wait for a visitor who is gone.
+    assert!(server.await?.is_err());
     Ok(())
 }

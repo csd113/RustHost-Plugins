@@ -14,6 +14,7 @@ const SETTINGS: Settings = Settings {
     max_connections: 1,
     max_connections_per_circuit: 1,
     max_circuits: 1,
+    first_byte_timeout_secs: 60,
     idle_timeout_secs: 60,
 };
 
@@ -85,5 +86,39 @@ async fn unusable_state_is_refused_and_left_alone() -> TestResult {
     assert!(open_in(folder.path()).is_err());
     assert!(fs::read(&key)? == half);
     assert!(!record.exists());
+    Ok(())
+}
+
+/// Connecting to Tor can take hours, so the key is read again before and after
+/// Arti launches with it.
+#[tokio::test]
+async fn a_key_that_changed_after_the_start_is_noticed() -> TestResult {
+    let (folder, other) = (tempfile::tempdir()?, tempfile::tempdir()?);
+    let (tor, onion) = configure(folder.path(), &SETTINGS)?;
+    let stored = TorClient::<tor_rtcompat::PreferredRuntime>::create_onion_service(&tor, onion)?;
+    let address = open(folder.path(), &stored)?;
+    check(stored.onion_address(), &address)?;
+    let key = key_file(folder.path());
+    let (good_key, record) = (fs::read(&key)?, fs::read(folder.path().join(RECORD))?);
+
+    fs::remove_file(&key)?;
+    assert!(check(stored.onion_address(), &address).is_err());
+    // As Arti does when it launches without a key.
+    stored.generate_identity_key(KeystoreSelector::Primary)?;
+    let Err(error) = check_running(stored.onion_address(), &address) else {
+        return Err("Arti's new key was accepted".into());
+    };
+    assert!(error.message.contains("service was stopped"), "{error}");
+    assert!(!error.message.contains(".onion"), "{error}");
+    assert!(open(folder.path(), &stored).is_err());
+
+    open_in(other.path())?;
+    fs::copy(key_file(other.path()), &key)?;
+    assert!(check(stored.onion_address(), &address).is_err());
+
+    assert!(fs::read(folder.path().join(RECORD))? == record);
+    fs::write(&key, good_key)?;
+    check(stored.onion_address(), &address)?;
+    assert_eq!(open(folder.path(), &stored)?, address);
     Ok(())
 }

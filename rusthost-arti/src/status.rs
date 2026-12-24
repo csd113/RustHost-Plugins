@@ -44,26 +44,26 @@ impl Report {
     }
 
     /// While the plugin connects to the Tor network for the first time.
-    pub fn bootstrapping(status: &BootstrapStatus) -> Self {
-        let report = obstacle(status).map_or_else(
-            || {
-                Self::new(
-                    ServiceState::Starting,
-                    Phase::Bootstrapping,
-                    "Connecting to the Tor network",
-                )
-            },
-            |obstacle| {
-                Self::new(
-                    ServiceState::Degraded,
-                    Phase::Bootstrapping,
-                    format!("Not connected to Tor yet: {obstacle}"),
-                )
-            },
-        );
+    pub fn connecting(percent: u8) -> Self {
         Self {
-            percent: Some(percent(status.as_frac())),
-            ..report
+            percent: Some(percent),
+            ..Self::new(
+                ServiceState::Starting,
+                Phase::Bootstrapping,
+                "Connecting to the Tor network",
+            )
+        }
+    }
+
+    /// While something keeps it from connecting for the first time.
+    pub fn not_connected(problem: &str, percent: Option<u8>) -> Self {
+        Self {
+            percent,
+            ..Self::new(
+                ServiceState::Degraded,
+                Phase::Bootstrapping,
+                format!("Not connected to Tor yet: {problem}. The plugin keeps trying"),
+            )
         }
     }
 
@@ -124,7 +124,7 @@ pub fn obstacle(status: &BootstrapStatus) -> Option<&'static str> {
 }
 
 /// Rounded down, so that 100 means finished.
-fn percent(fraction: f32) -> u8 {
+pub fn percent(fraction: f32) -> u8 {
     (0..=100_u8)
         .rev()
         .find(|percent| f32::from(*percent) <= fraction * 100.0)

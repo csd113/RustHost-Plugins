@@ -8,7 +8,9 @@ ignore = [
     # it. The attack needs operations with an RSA private key. This plugin has
     # none: its onion identity is Ed25519.
     "RUSTSEC-2023-0071",
-    # crypto-bigint 0.5.5 (fixed in 0.7.6) is an optional dependency that is
-    # only in Cargo.lock. It is not compiled for any target.
+    # crypto-bigint 0.5.5 (fixed in 0.7.6) is only in Cargo.lock and not compiled
+    # for any target. elliptic-curve requires it, but only p256, p384 and p521
+    # need that, which are optional dependencies of ssh-key-fork-arti that
+    # nothing here enables.
     "RUSTSEC-2026-0387",
 ]

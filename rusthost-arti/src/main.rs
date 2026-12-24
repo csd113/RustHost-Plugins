@@ -4,6 +4,7 @@
 //! service and forwards its visitors to the public site through the private
 //! `site-ingress` stream. It opens no listening port.
 
+mod bootstrap;
 mod failure;
 mod forward;
 mod identity;

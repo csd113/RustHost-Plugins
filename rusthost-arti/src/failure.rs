@@ -24,6 +24,10 @@ pub fn describe(doing: &str, error: &impl HasKind) -> CallError {
     CallError::new(code, format!("{doing}: {}", explain(kind)))
 }
 
+pub fn not_started(error: &impl HasKind) -> CallError {
+    describe("Tor could not be started", error)
+}
+
 /// Whether the cause is on this computer, so that waiting does not help.
 pub const fn is_local(kind: ErrorKind) -> bool {
     matches!(
@@ -46,8 +50,10 @@ pub const fn is_local(kind: ErrorKind) -> bool {
 pub const fn explain(kind: ErrorKind) -> &'static str {
     match kind {
         ErrorKind::FsPermissions => {
-            "other accounts can change the plugin's state folder or a folder above it; \
-             make them writable for the account of RustHost only"
+            "the plugin's state folder, something in it or a folder above it belongs to another \
+             account or is open to other accounts; nothing was changed. The account that runs \
+             RustHost must own the state folder and be the only one with access to it, and no \
+             other account may write to the folders above"
         }
         ErrorKind::KeystoreCorrupted => {
             "the onion identity in the plugin's state folder is damaged; nothing was changed. \

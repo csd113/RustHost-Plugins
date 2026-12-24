@@ -1,6 +1,7 @@
 //! Accepts Tor circuits and their connections, within the operator's limits.
 
 use std::{
+    io,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
@@ -8,6 +9,7 @@ use std::{
 use futures::StreamExt as _;
 use rusthost_plugin::stream::StreamGrant;
 use tokio::{
+    io::{AsyncRead, AsyncWrite},
     sync::{OwnedSemaphorePermit, Semaphore},
     task::JoinSet,
     time::{Instant, timeout, timeout_at},
@@ -17,7 +19,10 @@ use tor_cell::relaycell::msg::{Connected, End, EndReason};
 use tor_hsservice::{RendRequest, StreamRequest};
 use tor_proto::stream::IncomingStreamRequest;
 
-use crate::{forward::forward, settings::Settings};
+use crate::{
+    forward::{Limits, forward},
+    settings::Settings,
+};
 
 /// The only port of the onion service.
 const WEB_PORT: u16 = 80;
@@ -25,15 +30,16 @@ const WEB_PORT: u16 = 80;
 const MEET_TIMEOUT: Duration = Duration::from_mins(1);
 /// To answer a request for a connection, or to connect to `RustHost`.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
-/// How often the log repeats that a limit was reached.
+/// How often the log repeats the same notice.
 const REPEAT_NOTICE: Duration = Duration::from_mins(10);
 
 struct Shared {
     site: StreamGrant,
     connections: Arc<Semaphore>,
-    idle: Duration,
+    limits: Limits,
     stop: CancellationToken,
     connections_notice: Notice,
+    site_notice: Notice,
 }
 
 /// Everything that is open for visitors. Dropping it closes all of it.
@@ -51,12 +57,22 @@ impl Visitors {
             shared: Arc::new(Shared {
                 site,
                 connections: slots(settings.max_connections),
-                idle: Duration::from_secs(settings.idle_timeout_secs),
+                limits: Limits::new(
+                    Duration::from_secs(settings.first_byte_timeout_secs),
+                    Duration::from_secs(settings.idle_timeout_secs),
+                ),
                 stop,
-                connections_notice: Notice::new("max_connections"),
+                connections_notice: Notice::new(
+                    "Visitors are refused because max_connections was reached",
+                ),
+                site_notice: Notice::new(
+                    "Visitors cannot reach the site because RustHost does not accept their \
+                     connections. Its own log may say why, for example that its max_connections \
+                     was reached",
+                ),
             }),
             circuits: slots(settings.max_circuits),
-            circuits_notice: Notice::new("max_circuits"),
+            circuits_notice: Notice::new("Visitors are refused because max_circuits was reached"),
             tasks: JoinSet::new(),
         }
     }
@@ -128,6 +144,28 @@ impl Shared {
         }
         slot
     }
+
+    /// Forward a visitor to the site that `open` connects to.
+    async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
+        &self,
+        visitor: impl AsyncRead + AsyncWrite + Unpin,
+        open: impl Future<Output = io::Result<S>>,
+        _slot: OwnedSemaphorePermit,
+    ) {
+        let open = async {
+            let opened = timeout(OPEN_TIMEOUT, open)
+                .await
+                .map_err(io::Error::from)
+                .flatten();
+            // RustHost closes the way to the site when it stops the plugin.
+            if opened.is_err() && !self.stop.is_cancelled() {
+                self.site_notice.give();
+            }
+            opened
+        };
+        // Interrupted connections are ordinary, and nothing about them is recorded.
+        let _ = forward(visitor, open, self.limits).await;
+    }
 }
 
 /// Other onion services give the same answer in all of these cases.
@@ -137,30 +175,25 @@ async fn refuse(request: StreamRequest) {
     let _ = timeout(OPEN_TIMEOUT, answer).await;
 }
 
-async fn serve_connection(
-    request: StreamRequest,
-    shared: Arc<Shared>,
-    _slot: OwnedSemaphorePermit,
-) {
+async fn serve_connection(request: StreamRequest, shared: Arc<Shared>, slot: OwnedSemaphorePermit) {
     let Ok(Ok(visitor)) = timeout(OPEN_TIMEOUT, request.accept(Connected::new_empty())).await
     else {
         return;
     };
-    let open = async { timeout(OPEN_TIMEOUT, shared.site.open()).await? };
-    // Interrupted connections are ordinary, and nothing about them is recorded.
-    let _ = forward(visitor, open, shared.idle).await;
+    shared.serve(visitor, shared.site.open(), slot).await;
 }
 
-/// Tells the operator that a limit was reached, without filling the log.
+/// Tells the operator about something that affects visitors, without filling
+/// the log.
 struct Notice {
-    setting: &'static str,
+    text: &'static str,
     given: Mutex<Option<Instant>>,
 }
 
 impl Notice {
-    const fn new(setting: &'static str) -> Self {
+    const fn new(text: &'static str) -> Self {
         Self {
-            setting,
+            text,
             given: Mutex::new(None),
         }
     }
@@ -171,10 +204,11 @@ impl Notice {
         if given.is_none_or(|last| now.duration_since(last) >= REPEAT_NOTICE) {
             *given = Some(now);
             drop(given);
-            crate::log(&format!(
-                "Visitors are refused because {} was reached",
-                self.setting
-            ));
+            crate::log(self.text);
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/visitors.rs"]
+mod tests;

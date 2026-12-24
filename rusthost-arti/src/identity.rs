@@ -36,18 +36,8 @@ struct Record {
 /// the recorded one.
 pub fn open(folder: &Path, service: &OnionService) -> Result<String, CallError> {
     if let Some(recorded) = read_record(folder)? {
-        return match service.onion_address().map(address) {
-            Some(found) if found == recorded => Ok(found),
-            Some(_) => Err(failure::state(
-                "the onion identity is not the one this plugin has published; nothing was changed. \
-                 Restore the plugin's whole state folder from one backup",
-            )),
-            None => Err(failure::state(
-                "the onion identity is missing or cannot be read; nothing was changed. Restore the \
-                 plugin's state folder from a backup, or remove the plugin and delete its data to \
-                 get a new address",
-            )),
-        };
+        check(service.onion_address(), &recorded)?;
+        return Ok(recorded);
     }
     let identity = service
         .generate_identity_key(KeystoreSelector::Primary)
@@ -56,6 +46,42 @@ pub fn open(folder: &Path, service: &OnionService) -> Result<String, CallError> 
     write_record(folder, &address)
         .map_err(|_error| failure::state("the plugin's state folder cannot be written"))?;
     Ok(address)
+}
+
+/// Whether the key that was `found` belongs to the `expected` address. For use
+/// before the service runs.
+///
+/// # Errors
+/// Fails if there is no usable key or another one.
+pub fn check(found: Option<HsId>, expected: &str) -> Result<(), CallError> {
+    match found.map(address) {
+        Some(found) if found == expected => Ok(()),
+        Some(_) => Err(failure::state(
+            "the onion identity is not the one this plugin has published; nothing was changed. \
+             Restore the plugin's whole state folder from one backup",
+        )),
+        None => Err(failure::state(
+            "the onion identity is missing or cannot be read; nothing was changed. Restore the \
+             plugin's state folder from a backup, or remove the plugin and delete its data to get \
+             a new address",
+        )),
+    }
+}
+
+/// Like [`check`], for a service that runs. Arti has read the key by itself, and
+/// has created one if the old one disappeared after the last check. Such a key
+/// stays where it is, and [`open`] refuses it from then on.
+///
+/// # Errors
+/// Fails if there is no usable key or another one.
+pub fn check_running(found: Option<HsId>, expected: &str) -> Result<(), CallError> {
+    check(found, expected).map_err(|_other_words| {
+        failure::state(
+            "the onion identity was removed or replaced while the plugin started, so the service \
+             was stopped. The record of the address was not changed. Restore the plugin's whole \
+             state folder from one backup",
+        )
+    })
 }
 
 fn address(identity: HsId) -> String {

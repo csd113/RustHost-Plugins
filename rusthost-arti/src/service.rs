@@ -9,6 +9,7 @@ use rusthost_plugin::{
     Service,
     protocol::{CallError, code},
 };
+use tokio::runtime::Runtime;
 use tokio_util::sync::CancellationToken;
 
 use crate::onion;
@@ -31,21 +32,59 @@ pub fn run(service: &Service) -> Result<(), CallError> {
         .build()
         .map_err(|_error| internal("the worker threads could not be started"))?;
 
+    let handle = runtime.handle().clone();
+    let _runtime = Teardown(Some(runtime));
     let stop = CancellationToken::new();
+    until_stopped(
+        || service.wait_stopping(CHECK),
+        &stop,
+        || handle.block_on(onion::serve(service, &stop)),
+    )
+}
+
+/// Ends the runtime within a limited time, also when a panic unwinds. Dropping
+/// a runtime would wait for its tasks without a limit.
+struct Teardown(Option<Runtime>);
+
+impl Drop for Teardown {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_timeout(TEARDOWN);
+        }
+    }
+}
+
+/// Do `work`, and cancel `stop` once `is_stopping` returns `true`. It is asked
+/// again and again on another thread, until `work` has ended in any way.
+fn until_stopped<T>(
+    is_stopping: impl Fn() -> bool + Sync,
+    stop: &CancellationToken,
+    work: impl FnOnce() -> T,
+) -> T {
     let ended = AtomicBool::new(false);
-    let result = std::thread::scope(|scope| {
+    std::thread::scope(|scope| {
         scope.spawn(|| {
             while !ended.load(Ordering::Acquire) {
-                if service.wait_stopping(CHECK) {
+                if is_stopping() {
                     stop.cancel();
                     return;
                 }
             }
         });
-        let result = runtime.block_on(onion::serve(service, &stop));
-        ended.store(true, Ordering::Release);
-        result
-    });
-    runtime.shutdown_timeout(TEARDOWN);
-    result
+        // The scope waits for the thread even if `work` panics.
+        let _ended = SetOnDrop(&ended);
+        work()
+    })
 }
+
+struct SetOnDrop<'a>(&'a AtomicBool);
+
+impl Drop for SetOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/service.rs"]
+mod tests;

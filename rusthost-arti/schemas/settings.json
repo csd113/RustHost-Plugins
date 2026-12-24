@@ -29,13 +29,23 @@
       "description": "Tor circuits kept open at the same time, idle ones included; further visitors have to try again later",
       "x-apply": "restart"
     },
+    "first_byte_timeout_secs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 86400,
+      "default": 15,
+      "title": "Time for the first byte",
+      "description": "A visitor who sends nothing for this long after connecting is disconnected, so that silent visitors do not use up the open connections. The idle timeout applies as well if it is shorter",
+      "x-unit": "s",
+      "x-apply": "restart"
+    },
     "idle_timeout_secs": {
       "type": "integer",
       "minimum": 5,
       "maximum": 86400,
       "default": 60,
       "title": "Idle timeout",
-      "description": "A connection that moves no data in either direction for this long is closed. RustHost closes idle connections earlier by itself",
+      "description": "A connection on which no byte moves in either direction for this long is closed. RustHost's own time limits also apply, but only once a visitor has sent something",
       "x-unit": "s",
       "x-apply": "restart"
     }
