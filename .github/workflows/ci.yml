@@ -1,0 +1,122 @@
+name: CI
+
+# Development branches run through their pull request, or on demand. Pushes to
+# them do not trigger a second run. There are no path filters: "CI required"
+# must always report, even when no package needs validation.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: '"affected" (compared with main), "all" or a package name'
+        default: affected
+        required: true
+
+permissions:
+  contents: read
+
+# A newer push replaces a pull request's running validation. Runs on main are
+# never cancelled, because each one validates a different change.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    name: Select packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      any: ${{ steps.select.outputs.any }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request's merge commit only needs its parents.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+
+      - name: Select affected packages
+        id: select
+        env:
+          # Only reads manifests, so the preinstalled toolchain is enough.
+          RUSTUP_TOOLCHAIN: stable
+          BEFORE: ${{ github.event.before }}
+          SCOPE: ${{ inputs.scope }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) args=(--base "$(git rev-parse HEAD^1)") ;;
+            push)
+              # The previous commit is unusable after a force-push.
+              if git merge-base --is-ancestor "$BEFORE" HEAD; then
+                args=(--base "$BEFORE")
+              else
+                args=(--all)
+              fi
+              ;;
+            *)
+              case "$SCOPE" in
+                affected) args=(--base "$(git merge-base origin/main HEAD)") ;;
+                all) args=(--all) ;;
+                *) args=(--package "$SCOPE") ;;
+              esac
+              ;;
+          esac
+          matrix=$(.github/scripts/affected.sh "${args[@]}")
+          {
+            echo "matrix=$matrix"
+            echo "any=$(jq '.include != []' <<<"$matrix")"
+          } >>"$GITHUB_OUTPUT"
+          {
+            echo '### Selected validation'
+            jq -r 'if .include == [] then "No package is affected; nothing was built."
+                   else .include[] | "- `\(.package)` on `\(.target)`" end' <<<"$matrix"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  validate:
+    name: ${{ matrix.package }} (${{ matrix.target }})
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/validate
+        with:
+          package: ${{ matrix.package }}
+          target: ${{ matrix.target }}
+          cache-key: ${{ matrix.cache-key }}
+
+  # The one check to require. Manual runs report under another name, so a manual
+  # run of one package cannot stand in for a pull request's own result.
+  required:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual CI result' || 'CI required' }}
+    needs: [plan, validate]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Require every selected job to pass
+        env:
+          PLAN: ${{ needs.plan.result }}
+          ANY: ${{ needs.plan.outputs.any }}
+          VALIDATE: ${{ needs.validate.result }}
+        run: |
+          echo "plan=$PLAN any=$ANY validate=$VALIDATE"
+          case "$PLAN/$ANY/$VALIDATE" in
+            success/true/success | success/false/skipped) ;;
+            *) exit 1 ;;
+          esac

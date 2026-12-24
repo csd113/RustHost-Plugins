@@ -1,0 +1,118 @@
+name: Release plugin
+
+# Releases one plugin from a tag named <package>-v<version>, for example
+# rusthost-acme-v0.1.0. A manual run on a branch builds and checks the same
+# files without publishing; a manual run on a release tag publishes it.
+#
+# A plugin cannot be released until its Cargo.toml lists release-targets under
+# [package.metadata.ci].
+on:
+  push:
+    tags: ["rusthost-*-v[0-9]*"]
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Plugin package to build
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.package }}
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: Verify version and metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      package: ${{ steps.verify.outputs.package }}
+      version: ${{ steps.verify.outputs.version }}
+      matrix: ${{ steps.verify.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify the plugin can be released
+        id: verify
+        env:
+          RUSTUP_TOOLCHAIN: stable
+          PACKAGE: ${{ inputs.package }}
+        run: .github/scripts/verify-release.sh >>"$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ needs.verify.outputs.package }} (${{ matrix.target }})
+    needs: verify
+    strategy:
+      matrix: ${{ fromJSON(needs.verify.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No cache-key: released binaries are always built from scratch.
+      - uses: ./.github/actions/validate
+        with:
+          package: ${{ needs.verify.outputs.package }}
+          target: ${{ matrix.target }}
+
+      - name: Build and package
+        shell: bash
+        env:
+          PACKAGE: ${{ needs.verify.outputs.package }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          cargo build --locked --release -p "$PACKAGE"
+          name=$PACKAGE-$VERSION-$TARGET
+          binary=$PACKAGE
+          [[ "$TARGET" != *-windows-* ]] || binary+=.exe
+          mkdir -p "dist/$name"
+          cp "target/release/$binary" "$PACKAGE/README.md" LICENSE "dist/$name/"
+          tar -czf "dist/$name.tar.gz" -C dist "$name"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.verify.outputs.package }}-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish release
+    needs: [verify, build]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the plugin's release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PACKAGE: ${{ needs.verify.outputs.package }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          sha256sum -- *.tar.gz >SHA256SUMS
+          options=(--verify-tag --latest=false --title "$PACKAGE $VERSION")
+          options+=(--notes "See the [$PACKAGE README](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/$PACKAGE/README.md).")
+          [[ "$VERSION" != *-* ]] || options+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" "${options[@]}" -- *.tar.gz SHA256SUMS

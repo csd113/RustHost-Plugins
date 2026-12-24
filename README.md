@@ -46,6 +46,24 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
 ```
 
+## Continuous integration
+
+A pull request validates only the plugins it affects: those with changed files, changed dependencies in `Cargo.lock`, or a changed workspace crate they depend on. Shared build configuration affects every plugin, and documentation alone affects none. To see what would run:
+
+```bash
+.github/scripts/affected.sh --base origin/main
+```
+
+Linux x86-64 is always used. A plugin with platform-specific code or dependencies lists further native checks in its own `Cargo.toml`, along with the platforms it is released for:
+
+```toml
+[package.metadata.ci]
+check-targets = ["x86_64-pc-windows-msvc"]
+release-targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
+```
+
+Available targets are in [targets.json](.github/scripts/targets.json). A plugin without `release-targets` cannot be released. Release tags are named `<package>-v<version>`, such as `rusthost-acme-v0.1.0`.
+
 ## License
 
 [MIT](LICENSE)
