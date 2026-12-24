@@ -87,7 +87,7 @@ If the key is missing, damaged or not the recorded one, the plugin stops with an
 
 ## Troubleshooting
 
-`rusthost-cli plugin show rusthost-arti` shows the current problem. The log is `rusthost-data/runtime/logs/plugins/rusthost-arti.log`.
+`rusthost-cli plugin show rusthost-arti` shows the status. If it only says that the plugin ended unexpectedly, add `--json` or read the log for the reason. The log is `rusthost-data/runtime/logs/plugins/rusthost-arti.log`.
 
 | Message | What to do |
 | --- | --- |
