@@ -6,7 +6,44 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+readme = "README.md"
+keywords = ["rusthost", "plugin", "tor", "onion-service", "arti"]
+categories = ["network-programming"]
 publish = false
 
 [lints]
 workspace = true
+
+[package.metadata.ci]
+check-targets = [
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
+[dependencies]
+# The verified plugin contract of RustHost's engine alpha.
+rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "07abd93f9533331f98aa6acf277aab507c92bbe9", features = ["streams"] }
+
+# All Arti crates move together. SQLite is compiled in, so no system library is needed.
+arti-client   = { version = "0.49.0", default-features = false, features = ["tokio", "rustls", "onion-service-service", "vanguards", "static-sqlite"] }
+tor-cell      = { version = "0.49.0", default-features = false }
+tor-hsservice = { version = "0.49.0", default-features = false }
+tor-keymgr    = { version = "0.49.0", default-features = false }
+tor-proto     = { version = "0.49.0", default-features = false }
+tor-rtcompat  = { version = "0.49.0", default-features = false }
+safelog       = "0.10.2"
+# Arti leaves the choice of the TLS cryptography to the program.
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+
+futures    = { version = "0.3.34", default-features = false, features = ["std"] }
+serde      = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tokio      = { version = "1.54.2", features = ["io-util", "macros", "rt-multi-thread", "sync", "time"] }
+tokio-util = "0.7.20"
+
+[dev-dependencies]
+rusthost-package = { git = "https://github.com/csd113/RustHost", rev = "07abd93f9533331f98aa6acf277aab507c92bbe9", features = ["pack"] }
+tempfile         = "3.27.0"
+tokio            = { version = "1.54.2", features = ["test-util"] }

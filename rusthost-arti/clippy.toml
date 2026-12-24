@@ -1,0 +1,62 @@
+# Replaces the workspace's clippy.toml for this plugin, so its rules are repeated.
+await-holding-invalid-types = [
+    { path = "tokio::sync::watch::Ref", reason = "Clone the value before awaiting." },
+]
+
+disallowed-methods = [
+    { path = "std::env::args", reason = "Use args_os and reject non-UTF-8 input without panicking." },
+    { path = "tokio::sync::Mutex::blocking_lock", reason = "Use lock().await on runtime workers." },
+    { path = "tokio::sync::RwLock::blocking_read", reason = "Use read().await on runtime workers." },
+    { path = "tokio::sync::RwLock::blocking_write", reason = "Use write().await on runtime workers." },
+]
+
+# Arti 0.49 and the cryptography below it need several incompatible lines of
+# these crates. No direct dependency of this plugin adds one. Listing them keeps
+# multiple_crate_versions active for any other duplicate; review the list with
+# every Arti update.
+allowed-duplicate-crates = [
+    "atomic",
+    "block-buffer",
+    "cipher",
+    "const-oid",
+    "cpufeatures",
+    "crypto-common",
+    "darling",
+    "darling_core",
+    "darling_macro",
+    "der",
+    "digest",
+    "dirs",
+    "foldhash",
+    "getrandom",
+    "hashbrown",
+    "hmac",
+    "indexmap",
+    "inout",
+    "jiff",
+    "jiff-core",
+    "jiff-static",
+    "jiff-tzdb",
+    "jiff-tzdb-platform",
+    "pkcs8",
+    "r-efi",
+    "rand",
+    "rand_chacha",
+    "rand_core",
+    "schemars",
+    "serde_spanned",
+    "sha2",
+    "signature",
+    "spki",
+    "strsim",
+    "syn",
+    "synstructure",
+    "thiserror",
+    "thiserror-impl",
+    "toml",
+    "toml_datetime",
+    "toml_edit",
+    "windows-link",
+    "windows-sys",
+    "winnow",
+]

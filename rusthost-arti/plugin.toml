@@ -1,0 +1,33 @@
+format = 1
+id = "rusthost-arti"
+name = "Tor onion service"
+version = "0.1.0"
+description = "Publish the public site as a Tor onion service, without a separate Tor installation"
+license = "MIT"
+homepage = "https://github.com/csd113/RustHost-Plugins/tree/main/rusthost-arti"
+issues = "https://github.com/csd113/RustHost-Plugins/issues"
+settings = "schemas/settings.json"
+
+[compatibility]
+protocol = [1]
+
+[process]
+executable = "bin/rusthost-arti"
+lifecycle = "persistent"
+
+[limits]
+worker_threads = { default = 2, min = 1 }
+
+[[host]]
+capability = "site-ingress"
+required = true
+reason = "Forward onion-service visitors to the public site"
+
+[[operations]]
+id = "rusthost-arti.onion-service"
+summary = "Publish the site as a Tor onion service"
+permission = "Connect to the Tor network and serve the public site to its users"
+since = "0.1.0"
+kind = "service"
+callers = ["operator"]
+status = "schemas/status.json"

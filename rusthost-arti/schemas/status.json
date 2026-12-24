@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["phase"],
+  "properties": {
+    "phase": {
+      "type": "string",
+      "enum": ["opening", "bootstrapping", "publishing", "published", "reconnecting"],
+      "title": "Phase"
+    },
+    "onion_address": {
+      "type": "string",
+      "title": "Onion address",
+      "description": "Known before the service is reachable; visitors can use it once the phase is published"
+    },
+    "bootstrap_percent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "title": "Tor bootstrap"
+    }
+  }
+}

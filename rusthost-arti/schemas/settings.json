@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "max_connections": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 64,
+      "title": "Open connections",
+      "description": "Visitor connections forwarded at the same time; more are refused. RustHost's own max_connections also applies",
+      "x-apply": "restart"
+    },
+    "max_connections_per_circuit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 32,
+      "title": "Open connections of one visitor",
+      "description": "A visitor normally uses one Tor circuit; Arti closes a circuit that opens more connections than this",
+      "x-apply": "restart"
+    },
+    "max_circuits": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535,
+      "default": 512,
+      "title": "Open visitor circuits",
+      "description": "Tor circuits kept open at the same time, idle ones included; further visitors have to try again later",
+      "x-apply": "restart"
+    },
+    "idle_timeout_secs": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 86400,
+      "default": 60,
+      "title": "Idle timeout",
+      "description": "A connection that moves no data in either direction for this long is closed. RustHost closes idle connections earlier by itself",
+      "x-unit": "s",
+      "x-apply": "restart"
+    }
+  }
+}
