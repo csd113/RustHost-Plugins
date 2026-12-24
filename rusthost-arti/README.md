@@ -30,11 +30,11 @@ This shows the status and the onion address. The first connection to Tor usually
 | `published` | Tor's directory has the service, so visitors can find it |
 | `reconnecting` | It was published, but visitors may not reach it at the moment |
 
-`published` is what Tor's directory confirmed to the plugin. It is not a test visit.
+`published` is what Tor's directory confirmed to the plugin. It is not a test visit, and the first visits after a start or an interruption can still fail for a minute or two. If nothing arrives from the Tor network for 45 seconds, the status changes to `reconnecting`.
 
 ## Settings
 
-Change them with `rusthost-cli plugin settings rusthost-arti --set <name>=<value>`. All of them take effect when the plugin restarts, which RustHost does by itself. The defaults are provisional.
+Change them with `rusthost-cli plugin settings rusthost-arti --set <name>=<value>`. New values take effect after `rusthost-cli plugin restart rusthost-arti`. The defaults are provisional.
 
 | Setting | Default | Range | Effect |
 | --- | --- | --- | --- |
@@ -46,12 +46,12 @@ Change them with `rusthost-cli plugin settings rusthost-arti --set <name>=<value
 
 - **Enforced:** the plugin or Arti enforces every value in the table.
 - **RustHost's limits also apply:** each forwarded connection uses one of RustHost's own `max_connections`, and RustHost closes an idle connection after five seconds. A larger `idle_timeout_secs` cannot extend that.
-- **`worker_threads` is not a CPU limit:** Arti starts a few more threads for file access. RustHost does not say so when you change it, but a new value needs `rusthost-cli plugin restart rusthost-arti`.
+- **`worker_threads` is not a CPU limit:** Arti starts a few more threads for file access. This value needs a restart too, although RustHost does not mention it when you change it.
 - **Not limited:** nothing limits the plugin's bandwidth, processor time or memory. RustHost's resource figures for plugins are only measurements.
 
 ## The onion identity
 
-The `.onion` address belongs to a key that only this plugin has. It is created on the first start and kept through restarts, disabling, updates and removal. Removing the plugin keeps its data, so install it again with `--reuse-data` to get the same address. Only `rusthost-cli plugin delete-data rusthost-arti` deletes it.
+The `.onion` address belongs to a key that only this plugin has. It is created on the first start and kept through restarts, disabling, updates and removal. Removing the plugin keeps its data, so the same address comes back when you install it again. If the new package has another publisher, RustHost asks for `--reuse-data` first. Only `rusthost-cli plugin delete-data rusthost-arti` deletes it.
 
 Everything is in `rusthost-data/plugins/rusthost-arti/`:
 
@@ -83,6 +83,7 @@ If the key is missing, damaged or not the recorded one, the plugin stops with an
 - Arti's onion services are younger than those of the C implementation of Tor. Arti's own documentation describes what they do not protect against yet.
 - RustHost ends a response when a visitor accepts no data for five seconds. Slow Tor connections can hit this during large downloads, just as slow HTTP connections can.
 - A stopped plugin gives open connections two seconds to finish.
+- The address does not work while the plugin is stopped. A Tor client that tried it in that time can keep failing for about two more minutes after the plugin is back, because it remembers the failure. Other visitors are not affected.
 
 ## Troubleshooting
 
@@ -91,6 +92,7 @@ If the key is missing, damaged or not the recorded one, the plugin stops with an
 | Message | What to do |
 | --- | --- |
 | "Not connected to Tor yet", "seems to be offline" | Check the internet connection and the firewall. The plugin keeps trying, at least every five minutes |
+| "the Tor network does not respond" | The connection was lost without an error. The plugin recovers by itself once the network is back |
 | "the clock of this computer seems to be wrong" | Set the time and the time zone. Tor needs both |
 | "other accounts can change the plugin's state folder" | Make the folder and the ones above it writable for RustHost's account only |
 | "the onion identity is missing", "is damaged" | Restore `state` from a backup. For a new address instead, remove the plugin and delete its data |

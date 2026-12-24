@@ -35,6 +35,12 @@ const STATE_WAIT: Duration = Duration::from_secs(5);
 const BOOTSTRAP_TIMEOUT: Duration = Duration::from_mins(3);
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LAST_RETRY: Duration = Duration::from_mins(5);
+/// Relays send padding every few seconds even if nobody visits, so a longer
+/// silence means that the network is gone. Arti notices it only when its
+/// connections fail, which can take many minutes.
+const SILENCE: Duration = Duration::from_secs(45);
+/// How often to look for the end of a silence.
+const SILENCE_CHECK: Duration = Duration::from_secs(5);
 /// For open connections when the plugin stops. `RustHost` ends the process
 /// after five seconds, and the SDK after three if `RustHost` itself is gone.
 const DRAIN: Duration = Duration::from_secs(2);
@@ -154,7 +160,9 @@ async fn publish<R: Runtime>(
         {
             return Err(ended());
         }
-        let obstacle = obstacle(&client.bootstrap_status());
+        let silence = tor_proto::time_since_last_incoming_traffic().unwrap_or_default();
+        let obstacle = obstacle(&client.bootstrap_status())
+            .or_else(|| (silence >= SILENCE).then_some("the Tor network does not respond"));
         let report = Report::launched(status.state(), published, obstacle);
         published |= report.phase == Phase::Published;
         reporter.report(report);
@@ -167,6 +175,7 @@ async fn publish<R: Runtime>(
             Some(()) = visitors.next_ended() => {}
             Some(_) = changes.next() => {}
             Some(_) = network.next() => {}
+            () = sleep(SILENCE.saturating_sub(silence).max(SILENCE_CHECK)) => {}
         }
     }
     // Without the service nobody new arrives. `requests` stays until the end,
