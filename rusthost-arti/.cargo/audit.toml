@@ -1,0 +1,14 @@
+# Used only when cargo audit runs in this folder. The owner approved exactly
+# these two exceptions on 2026-12-24. Neither dependency is fixed: remove each
+# entry once an Arti update allows it, and review both with every Arti update,
+# because cargo audit matches the advisory and not the version.
+[advisories]
+ignore = [
+    # rsa 0.9.10 (fixed in 0.10.0) is compiled in, because Arti 0.49 requires
+    # it. The attack needs operations with an RSA private key. This plugin has
+    # none: its onion identity is Ed25519.
+    "RUSTSEC-2023-0071",
+    # crypto-bigint 0.5.5 (fixed in 0.7.6) is an optional dependency that is
+    # only in Cargo.lock. It is not compiled for any target.
+    "RUSTSEC-2026-0387",
+]

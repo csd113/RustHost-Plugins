@@ -130,6 +130,12 @@ The tests need no network. They cover the identity, forwarding, status and the i
 cargo test --locked -p rusthost-arti
 ```
 
-They do not replace a visit through Tor. Before a release, install the package in a separate RustHost instance and open its address with a Tor client that shares nothing with it, such as Tor Browser.
+Check the dependencies for known vulnerabilities in the plugin's folder, where [.cargo/audit.toml](.cargo/audit.toml) lists two approved exceptions with their reasons:
+
+```bash
+(cd rusthost-arti && cargo audit --file ../Cargo.lock)
+```
+
+The tests do not replace a visit through Tor. Before a release, install the package in a separate RustHost instance and open its address with a Tor client that shares nothing with it, such as Tor Browser.
 
 The repository's release workflow does not build or sign `.rhp` packages yet.

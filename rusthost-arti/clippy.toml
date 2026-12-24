@@ -13,7 +13,7 @@ disallowed-methods = [
 # Arti 0.49 and the cryptography below it need several incompatible lines of
 # these crates. No direct dependency of this plugin adds one. Listing them keeps
 # multiple_crate_versions active for any other duplicate; review the list with
-# every Arti update.
+# every Arti update. The owner approved exactly these 44 on 2026-12-24.
 allowed-duplicate-crates = [
     "atomic",
     "block-buffer",
