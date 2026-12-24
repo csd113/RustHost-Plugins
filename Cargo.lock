@@ -7,6 +7,10 @@ name = "rusthost-acme"
 version = "0.1.0"
 
 [[package]]
+name = "rusthost-arti"
+version = "0.1.0"
+
+[[package]]
 name = "rusthost-backup"
 version = "0.1.0"
 

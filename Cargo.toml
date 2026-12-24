@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "rusthost-acme",
+    "rusthost-arti",
     "rusthost-backup",
     "rusthost-dashboard",
     "rusthost-email",

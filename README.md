@@ -16,10 +16,13 @@ Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). E
 | [rusthost-image](rusthost-image/README.md) | Still-image processing and WebP | [#6](https://github.com/csd113/RustHost-Plugins/issues/6) | Not implemented |
 | [rusthost-email](rusthost-email/README.md) | SMTP and transactional email | [#7](https://github.com/csd113/RustHost-Plugins/issues/7) | Not implemented |
 | [rusthost-rustwave](rusthost-rustwave/README.md) | RustWave audio/AFSK and Bluetooth mesh integration | [#8](https://github.com/csd113/RustHost-Plugins/issues/8) | Not implemented |
+| [rusthost-arti](rusthost-arti/README.md) | Tor onion-service hosting via Arti | [#9](https://github.com/csd113/RustHost-Plugins/issues/9) | Not implemented |
 
 ## What stays in RustHost
 
-Static hosting, HTTP/HTTPS serving, Tor/Arti, SQLite, the standard application runtime and basic authentication are part of RustHost core. They work without any plugin, and plugins do not duplicate them.
+Static hosting, HTTP/HTTPS serving, SQLite, the standard application runtime and basic authentication are part of RustHost core. They work without any plugin, and plugins do not duplicate them.
+
+Tor/Arti is still built into core today. It is planned to move to [rusthost-arti](rusthost-arti/README.md): [#9](https://github.com/csd113/RustHost-Plugins/issues/9) implements independent Tor hosting, and [csd113/RustHost#68](https://github.com/csd113/RustHost/issues/68) handles extracting it from core and first-run integration.
 
 Plugins will use the shared, versioned plugin protocol tracked in [csd113/RustHost#62](https://github.com/csd113/RustHost/issues/62). That specification is not final, so this repository defines no protocol, manifest or API of its own.
 
