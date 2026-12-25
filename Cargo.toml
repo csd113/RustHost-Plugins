@@ -19,6 +19,12 @@ rust-version = "1.101.0"
 license = "MIT"
 repository = "https://github.com/csd113/RustHost-Plugins"
 
+# Keeps the build machine's folders, and so its user name, out of released
+# programs. With debug information, Cargo also writes a *.trim-paths.json file
+# that contains them: never publish it.
+[profile.release]
+trim-paths = "object"
+
 # Every member inherits this policy with `[lints] workspace = true`.
 [workspace.lints.rust]
 warnings = { level = "deny", priority = -1 }

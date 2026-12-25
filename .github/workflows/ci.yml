@@ -43,11 +43,13 @@ jobs:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
+      # Older versions of Cargo reject the workspace's release profile.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install --profile minimal --no-self-update
+
       - name: Select affected packages
         id: select
         env:
-          # Only reads manifests, so the preinstalled toolchain is enough.
-          RUSTUP_TOOLCHAIN: stable
           BEFORE: ${{ github.event.before }}
           SCOPE: ${{ inputs.scope }}
         run: |
