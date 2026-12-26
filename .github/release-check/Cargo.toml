@@ -1,0 +1,22 @@
+[package]
+name = "release-check"
+description = "Verify official plugin packages and catalogues with RustHost's installer library"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The packer's 'inspect' command only reports a claimed key ID. Check the
+# signature with the same reader as the host, without linking any signer.
+rusthost-package = { git = "https://github.com/csd113/RustHost", rev = "7d619cae688b45a8e50ebcba2d23243bb8467ac9", features = ["container"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
+
+[dev-dependencies]
+minisign = "0.11.0"
+tempfile = "3.27.0"

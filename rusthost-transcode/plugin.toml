@@ -1,0 +1,139 @@
+format = 1
+id = "rusthost-transcode"
+name = "Transcode"
+version = "0.1.0"
+description = "Inspect and convert local video and audio, and measure waveforms"
+license = "MIT"
+homepage = "https://github.com/csd113/RustHost-Plugins"
+issues = "https://github.com/csd113/RustHost-Plugins/issues"
+settings = "schemas/settings.json"
+
+[compatibility]
+protocol = [1]
+
+[process]
+executable = "bin/rusthost-transcode"
+lifecycle = "on-demand"
+
+[limits]
+max_concurrent_jobs = { default = 1 }
+worker_threads = { default = 2 }
+job_timeout = { default = "10 min" }
+max_job_output = { default = "512 MiB" }
+
+[[operations]]
+id = "rusthost-transcode.probe"
+summary = "Inspect the container, timing and tracks"
+permission = "Read the selected media file to inspect its tracks"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "plugin", "operator"]
+params = "schemas/probe.json"
+result = "schemas/media.json"
+
+[[operations.inputs]]
+slot = "source"
+min = 1
+max = 1
+media = [
+    "video/mp4",
+    "video/webm",
+    "audio/mp4",
+    "audio/aac",
+    "audio/ogg",
+    "audio/opus",
+    "audio/mpeg",
+    "audio/flac",
+    "audio/wav",
+    "audio/x-wav",
+    "application/ogg",
+    "application/octet-stream",
+]
+
+[[operations]]
+id = "rusthost-transcode.video"
+summary = "Convert video to WebM or MP4"
+permission = "Read the selected video and write a converted copy"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "plugin", "operator"]
+params = "schemas/video.json"
+result = "schemas/media.json"
+
+[[operations.inputs]]
+slot = "source"
+min = 1
+max = 1
+media = [
+    "video/mp4",
+    "video/webm",
+    "application/octet-stream",
+]
+
+[[operations.outputs]]
+slot = "media"
+min = 1
+max = 1
+media = ["video/webm", "video/mp4"]
+
+[[operations]]
+id = "rusthost-transcode.audio"
+summary = "Convert an audio recording"
+permission = "Read the selected recording and write a converted copy"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "plugin", "operator"]
+params = "schemas/audio.json"
+result = "schemas/media.json"
+
+[[operations.inputs]]
+slot = "source"
+min = 1
+max = 1
+media = [
+    "audio/mp4",
+    "audio/aac",
+    "audio/ogg",
+    "audio/opus",
+    "audio/mpeg",
+    "audio/flac",
+    "audio/wav",
+    "audio/x-wav",
+    "application/ogg",
+    "application/octet-stream",
+]
+
+[[operations.outputs]]
+slot = "media"
+min = 1
+max = 1
+media = ["audio/ogg", "audio/mpeg", "audio/mp4", "audio/flac", "audio/wav"]
+
+[[operations]]
+id = "rusthost-transcode.waveform"
+summary = "Measure audio peaks and RMS levels over time"
+permission = "Decode the selected audio track and return a waveform"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "plugin", "operator"]
+params = "schemas/waveform.json"
+result = "schemas/envelope.json"
+
+[[operations.inputs]]
+slot = "source"
+min = 1
+max = 1
+media = [
+    "video/mp4",
+    "video/webm",
+    "audio/mp4",
+    "audio/aac",
+    "audio/ogg",
+    "audio/opus",
+    "audio/mpeg",
+    "audio/flac",
+    "audio/wav",
+    "audio/x-wav",
+    "application/ogg",
+    "application/octet-stream",
+]

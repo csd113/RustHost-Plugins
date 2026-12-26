@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "max_input_mib": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 512,
+      "default": 128,
+      "title": "Input size",
+      "description": "Largest file accepted for inspection or conversion.",
+      "x-unit": "MiB",
+      "x-apply": "next-job"
+    },
+    "max_duration_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600,
+      "default": 600,
+      "title": "Media duration",
+      "description": "Maximum playback time of a source track.",
+      "x-unit": "s",
+      "x-apply": "next-job"
+    },
+    "max_pixels": {
+      "type": "integer",
+      "minimum": 256,
+      "maximum": 2073600,
+      "default": 2073600,
+      "title": "Frame area",
+      "description": "Maximum coded width times height before resizing.",
+      "x-unit": "pixels",
+      "x-apply": "next-job"
+    },
+    "max_waveform_bins": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8192,
+      "default": 4096,
+      "title": "Waveform resolution",
+      "description": "Maximum number of measurements returned per waveform.",
+      "x-unit": "bins",
+      "x-apply": "next-job"
+    }
+  }
+}
