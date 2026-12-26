@@ -14,10 +14,10 @@ Tracking issue: [#6](https://github.com/csd113/RustHost-Plugins/issues/6)
 
 ## Boundaries
 
-- Video and audio belong to [rusthost-transcode](../rusthost-transcode/README.md). The two plugins stay separate, and this one will not depend on FFmpeg.
+- Video and audio belong to [rusthost-transcode](../rusthost-transcode/README.md). The two plugins stay separate, and image codecs and processing must be pure Rust, with no native codec bindings or external codec executables.
 - Source images are preserved unless the application explicitly asks to replace them.
 - Input size, decoding work and output will be bounded.
 
 ## Compatibility and releases
 
-This plugin is built, versioned and released independently of RustHost and the other plugins. It has no releases yet. Supported platforms and plugin protocol versions will be documented here once RustHost's [plugin specification](https://github.com/csd113/RustHost/issues/62) is final and the plugin is implemented.
+This plugin is built, versioned and released independently of RustHost and the other plugins. It has no releases yet. The scaffold depends on the shared RustHost plugin SDK pinned in the workspace manifest. Use the [approved protocol](https://github.com/csd113/RustHost/issues/62); supported platforms and operations will be documented after implementation. Release targets remain undeclared.

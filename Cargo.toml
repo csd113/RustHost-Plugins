@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    ".github/release-check",
     "rusthost-acme",
     "rusthost-backup",
     "rusthost-dashboard",
@@ -14,9 +15,18 @@ members = [
 # Versions are deliberately absent: each plugin sets and releases its own.
 [workspace.package]
 edition = "2024"
-rust-version = "1.100.1"
+rust-version = "1.101.0"
 license = "MIT"
 repository = "https://github.com/csd113/RustHost-Plugins"
+
+[workspace.dependencies]
+rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "07abd93f9533331f98aa6acf277aab507c92bbe9" }
+
+# Cargo's remapping reduces the build-machine paths embedded in programs, on a
+# best-effort basis only: still check release artifacts for paths. Never publish
+# a debug path-remapping sidecar (*.trim-paths.json), which has the original ones.
+[profile.release]
+trim-paths = "object"
 
 # Every member inherits this policy with `[lints] workspace = true`.
 [workspace.lints.rust]

@@ -1,0 +1,168 @@
+name: CI
+
+# Development branches run through their pull request, or on demand. Pushes to
+# them do not trigger a second run. There are no path filters: "CI required"
+# must always report, even when no package needs validation.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: '"affected" (compared with main), "all" or a package name'
+        default: affected
+        required: true
+
+permissions:
+  contents: read
+
+# A newer push replaces a pull request's running validation. Runs on main are
+# never cancelled, because each one validates a different change.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    name: Select packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      any: ${{ steps.select.outputs.any }}
+      base: ${{ steps.select.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request's merge commit only needs its parents.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+
+      # Older versions of Cargo reject the workspace's release profile.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install --profile minimal --no-self-update
+
+      - name: Select affected packages
+        id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+          SCOPE: ${{ inputs.scope }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) args=(--base "$(git rev-parse HEAD^1)") ;;
+            push)
+              # The previous commit is unusable after a force-push.
+              if git merge-base --is-ancestor "$BEFORE" HEAD; then
+                args=(--base "$BEFORE")
+              else
+                args=(--all)
+              fi
+              ;;
+            *)
+              case "$SCOPE" in
+                affected) args=(--base "$(git merge-base origin/main HEAD)") ;;
+                all) args=(--all) ;;
+                *) args=(--package "$SCOPE") ;;
+              esac
+              ;;
+          esac
+          matrix=$(.github/scripts/affected.sh "${args[@]}")
+          jq -e 'type == "object" and (.include | type == "array") and
+            all(.include[]; (.package | startswith("rusthost-")) and
+            (.target | type == "string") and (.runner | type == "string"))' <<<"$matrix" >/dev/null
+          {
+            echo "matrix=$matrix"
+            echo "any=$(jq '.include != []' <<<"$matrix")"
+            if [[ ${args[0]} == --base ]]; then echo "base=${args[1]}"; fi
+          } >>"$GITHUB_OUTPUT"
+          {
+            echo '### Selected validation'
+            jq -r 'if .include == [] then "Only release policy and tooling checks are needed."
+                   else .include[] | "- `\(.package)` on `\(.target)`" end' <<<"$matrix"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  policy:
+    name: Check release policy and selection
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install --profile minimal --no-self-update
+      - name: Validate workflows and permission boundaries
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 3000000 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
+          tar -xzOf "$archive" actionlint >"$RUNNER_TEMP/actionlint"
+          chmod 700 "$RUNNER_TEMP/actionlint"
+          "$RUNNER_TEMP/actionlint" -pyflakes "" .github/workflows/*.yml
+          ruby .github/scripts/policy.rb
+          for script in .github/scripts/*.sh .github/scripts/release/*.sh; do bash -n "$script"; done
+          node --test .github/scripts/tests/*.test.mjs
+      - name: Verify the release reader, disposable signing rehearsal and committed catalogue
+        env:
+          RELEASE_TOOLS: ${{ runner.temp }}/tools
+          OFFICIAL_KEY_SHA256: ${{ vars.OFFICIAL_KEY_SHA256 }}
+          CI_BASE: ${{ needs.plan.outputs.base }}
+        run: |
+          cargo fmt -p release-check --check
+          cargo clippy --locked -p release-check --all-targets --all-features -- \
+            -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
+          .github/scripts/release/build-tools.sh
+          node .github/scripts/release/run.mjs tools
+          RUSTHOST_RELEASE_REHEARSAL=1 cargo test --release --locked -p release-check --all-features
+          node .github/scripts/release/run.mjs ci
+
+  validate:
+    name: ${{ matrix.package }} (${{ matrix.target }})
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/validate
+        with:
+          package: ${{ matrix.package }}
+          target: ${{ matrix.target }}
+          cache-key: ${{ matrix.cache-key }}
+
+  # The one check to require. Manual runs report under another name, so a manual
+  # run of one package cannot stand in for a pull request's own result.
+  required:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Manual CI result' || 'CI required' }}
+    needs: [plan, policy, validate]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Require every selected job to pass
+        env:
+          PLAN: ${{ needs.plan.result }}
+          POLICY: ${{ needs.policy.result }}
+          ANY: ${{ needs.plan.outputs.any }}
+          VALIDATE: ${{ needs.validate.result }}
+        run: |
+          echo "plan=$PLAN policy=$POLICY any=$ANY validate=$VALIDATE"
+          case "$PLAN/$POLICY/$ANY/$VALIDATE" in
+            success/success/true/success | success/success/false/skipped) ;;
+            *) exit 1 ;;
+          esac
