@@ -8,8 +8,37 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[package.metadata.ci]
+check-targets = [
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
 [lints]
 workspace = true
 
 [dependencies]
+crc32fast = "1.5.6"
+gif = { version = "0.14.2", default-features = false, features = ["std", "raii_no_panic"] }
+heic-rs = { version = "0.2.0", default-features = false, features = ["std"] }
+image-webp = "0.2.5"
+jpeg-encoder = "0.7.1"
+# Check complete zlib streams (including end and checksum) before PNG and TIFF decode.
+miniz_oxide = "0.9.1"
+moxcms = { version = "0.9.3", default-features = false }
+# Stable std::fs does not yet expose a no-replace rename.
+renamest = "0.1.3"
 rusthost-plugin.workspace = true
+serde = { version = "1.0.230", features = ["derive"] }
+# Already used by gif. Its TIFF mode can require the LZW end marker.
+weezl = "0.1.12"
+zune-bmp = { version = "0.5.3", default-features = false, features = ["std"] }
+zune-jpeg = { version = "0.5.19", default-features = false, features = ["std"] }
+zune-png = { version = "0.5.4", default-features = false, features = ["std"] }
+zune-tiff = { version = "0.5.0", default-features = false }
+
+[dev-dependencies]
+serde_json = "1.0.157"
+tempfile = "3.27.0"
