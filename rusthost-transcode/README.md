@@ -1,6 +1,6 @@
 # rusthost-transcode
 
-Planned plugin for video and audio inspection and transcoding with FFmpeg and ffprobe. It is the first reference plugin for RustHost.
+The third reference plugin, after [Arti](../rusthost-arti/README.md) and [Image](../rusthost-image/README.md), will inspect and transcode video and audio.
 
 > **Status:** not implemented. This package is a scaffold: the binary prints a "not implemented" message and exits with an error. Everything described below is planned.
 
@@ -9,14 +9,14 @@ Tracking issue: [#4](https://github.com/csd113/RustHost-Plugins/issues/4)
 ## Planned scope
 
 - Video and audio inspection
-- Bounded conversion jobs, starting with WebM/VP9 output
+- Bounded conversion jobs, starting with WebM containing VP9 video and Opus audio
 - Progress, cancellation and clean handling of failed jobs
 
 ## Boundaries
 
 - Still-image conversion, resizing, compression and metadata removal belong to [rusthost-image](../rusthost-image/README.md).
-- Visitors can never supply arbitrary FFmpeg commands.
-- FFmpeg is not part of RustHost core. Its codec support and license obligations will be documented with the packaged plugin.
+- The plan is to embed OxideAV after validating codec support, playback, resource use, platform builds and licensing under [#4](https://github.com/csd113/RustHost-Plugins/issues/4). Report any gap for review before changing the backend.
+- FFmpeg and ffprobe may serve as development references only. Neither is bundled or required at runtime. Visitors cannot supply arbitrary commands or codec flags.
 
 ## Compatibility and releases
 

@@ -54,7 +54,12 @@ pub async fn serve(service: &Service, stop: &CancellationToken) -> Result<(), Ca
         Phase::Opening,
         "Opening the onion identity",
     ));
-    let settings: Settings = service.settings()?;
+    let settings: Settings = service.settings().map_err(|_error| {
+        CallError::new(
+            code::INVALID_ARGUMENTS,
+            "Check the Tor plugin settings in RustHost",
+        )
+    })?;
     let site = service.stream("site-ingress").ok_or_else(|| {
         CallError::new(
             code::NOT_APPROVED,
@@ -62,16 +67,12 @@ pub async fn serve(service: &Service, stop: &CancellationToken) -> Result<(), Ca
         )
     })?;
     let (tor_config, onion_config) = configure(service.state_dir(), &settings)?;
+    let (stored, address) = identity::open(service.state_dir(), &tor_config, onion_config.clone())?;
+    reporter.set_address(address.clone());
     let builder = TorClient::builder()
-        .config(tor_config.clone())
+        .config(tor_config)
         .bootstrap_behavior(BootstrapBehavior::Manual)
         .local_resource_timeout(STATE_WAIT);
-    let stored = builder
-        .create_inert()
-        .and_then(|client| client.create_onion_service(&tor_config, onion_config.clone()))
-        .map_err(|error| failure::describe("The plugin's state could not be opened", &error))?;
-    let address = identity::open(service.state_dir(), &stored)?;
-    reporter.set_address(address.clone());
 
     let client = tokio::select! {
         () = stop.cancelled() => return Ok(()),

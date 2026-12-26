@@ -3,8 +3,6 @@
 
 use std::path::PathBuf;
 
-use arti_client::TorClient;
-
 use super::*;
 use crate::{onion::configure, settings::Settings};
 
@@ -21,12 +19,7 @@ const SETTINGS: Settings = Settings {
 /// Open the identity like a newly started plugin. Arti insists on a runtime.
 fn open_in(folder: &Path) -> Result<String, CallError> {
     let (tor, onion) = configure(folder, &SETTINGS)?;
-    let service = TorClient::builder()
-        .config(tor.clone())
-        .create_inert()
-        .and_then(|client| client.create_onion_service(&tor, onion))
-        .map_err(|error| failure::describe("state", &error))?;
-    open(folder, &service)
+    open(folder, &tor, onion).map(|(_, address)| address)
 }
 
 fn key_file(folder: &Path) -> PathBuf {
@@ -45,6 +38,124 @@ async fn an_identity_is_created_once() -> TestResult {
     fs::remove_file(folder.path().join(RECORD))?;
     assert_eq!(open_in(folder.path())?, address);
     assert!(fs::read(key_file(folder.path()))? == key);
+    Ok(())
+}
+
+/// Arti can discard short-term keys when asked to generate a new identity.
+/// An incomplete restore must never reach that operation.
+#[tokio::test]
+async fn surviving_state_prevents_a_replacement_identity() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    let address = open_in(root)?;
+    let key = key_file(root);
+    let backup = tempfile::tempdir()?;
+    let original = backup.path().join("key");
+    let leftover = key.with_file_name("descriptor-key");
+    fs::write(&leftover, b"retained")?;
+    fs::remove_file(root.join(RECORD))?;
+    fs::rename(&key, &original)?;
+
+    let Err(error) = open_in(root) else {
+        return Err("the plugin replaced a lost identity".into());
+    };
+    assert!(error.message.contains("Restore"));
+    assert!(!error.message.contains(&address));
+    assert!(!key.try_exists()? && !root.join(RECORD).try_exists()?);
+    assert_eq!(fs::read(&leftover)?, b"retained");
+
+    // Restoring the private key alone is sufficient to recover the address.
+    fs::rename(original, &key)?;
+    // A separately restored public key would take precedence in Arti. A
+    // partial or mixed restore must not create an address record from it.
+    let public = key.with_file_name("kp_hs_id.ed25519_public");
+    fs::write(&public, b"unexpected")?;
+    assert!(open_in(root).is_err());
+    assert_eq!(fs::read(&public)?, b"unexpected");
+    assert!(!root.join(RECORD).try_exists()?);
+    fs::remove_file(public)?;
+    assert_eq!(open_in(root)?, address);
+    assert_eq!(open_in(root)?, address);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_interrupted_record_write_never_clobbers_another_file() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    let address = open_in(root)?;
+    let record = root.join(RECORD);
+    let interrupted = root.join("identity.json.new");
+    fs::remove_file(&record)?;
+    fs::write(&interrupted, b"partial")?;
+    assert_eq!(open_in(root)?, address);
+    assert_eq!(fs::read(interrupted)?, b"partial");
+
+    // The destination might also appear between the read and the commit.
+    fs::write(&record, b"unexpected")?;
+    assert!(write_record(root, &address).is_err());
+    assert_eq!(fs::read(&record)?, b"unexpected");
+    assert!(read_record(root).is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_oversized_or_nonregular_record_is_refused() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    open_in(root)?;
+    let record = root.join(RECORD);
+    let mut padded = fs::read(&record)?;
+    padded.resize(64 * 1024, b' ');
+    fs::write(&record, &padded)?;
+    assert!(open_in(root).is_err());
+    assert_eq!(fs::read(&record)?, padded);
+    fs::remove_file(&record)?;
+    fs::create_dir(&record)?;
+    assert!(open_in(root).is_err());
+    assert!(record.is_dir());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn only_a_private_single_link_record_is_read() -> TestResult {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    // A restored state link must not redirect first use into another folder.
+    let parent = tempfile::tempdir()?;
+    let redirected = parent.path().join("state");
+    symlink(root, &redirected)?;
+    assert!(open_in(&redirected).is_err());
+    assert!(fs::read_dir(root)?.next().is_none());
+
+    open_in(root)?;
+    let record = root.join(RECORD);
+    let original = fs::read(&record)?;
+    assert_eq!(record.metadata()?.permissions().mode() & 0o777, 0o600);
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o640))?;
+    assert!(open_in(root).is_err());
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o600))?;
+    let other = root.join("another");
+    fs::hard_link(&record, &other)?;
+    assert!(open_in(root).is_err());
+    fs::remove_file(&record)?;
+    symlink(&other, &record)?;
+    assert!(open_in(root).is_err());
+    assert_eq!(fs::read_link(&record)?, other);
+    assert_eq!(fs::read(&other)?, original);
+
+    fs::remove_file(&record)?;
+    fs::rename(other, &record)?;
+    let store = root.join("arti/keystore");
+    let saved = root.join("saved");
+    fs::rename(&store, &saved)?;
+    symlink(&saved, &store)?;
+    assert!(open_in(root).is_err());
+    assert_eq!(fs::read_link(&store)?, saved);
+    assert_eq!(fs::read(&record)?, original);
     Ok(())
 }
 
@@ -95,8 +206,7 @@ async fn unusable_state_is_refused_and_left_alone() -> TestResult {
 async fn a_key_that_changed_after_the_start_is_noticed() -> TestResult {
     let (folder, other) = (tempfile::tempdir()?, tempfile::tempdir()?);
     let (tor, onion) = configure(folder.path(), &SETTINGS)?;
-    let stored = TorClient::<tor_rtcompat::PreferredRuntime>::create_onion_service(&tor, onion)?;
-    let address = open(folder.path(), &stored)?;
+    let (stored, address) = open(folder.path(), &tor, onion)?;
     check(stored.onion_address(), &address)?;
     let key = key_file(folder.path());
     let (good_key, record) = (fs::read(&key)?, fs::read(folder.path().join(RECORD))?);
@@ -110,7 +220,7 @@ async fn a_key_that_changed_after_the_start_is_noticed() -> TestResult {
     };
     assert!(error.message.contains("service was stopped"), "{error}");
     assert!(!error.message.contains(".onion"), "{error}");
-    assert!(open(folder.path(), &stored).is_err());
+    assert!(open_in(folder.path()).is_err());
 
     open_in(other.path())?;
     fs::copy(key_file(other.path()), &key)?;
@@ -119,6 +229,6 @@ async fn a_key_that_changed_after_the_start_is_noticed() -> TestResult {
     assert!(fs::read(folder.path().join(RECORD))? == record);
     fs::write(&key, good_key)?;
     check(stored.onion_address(), &address)?;
-    assert_eq!(open(folder.path(), &stored)?, address);
+    assert_eq!(open_in(folder.path())?, address);
     Ok(())
 }

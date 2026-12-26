@@ -27,16 +27,14 @@ runs:
           exit 1
         fi
 
-    - name: Cache dependencies
+    # Only locked source archives. Never restore compiled programs, mutable
+    # Git state or runner paths into another build. Release builds pass no key.
+    - name: Cache dependency archives
       if: inputs.cache-key != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ~/.cargo/registry/index
-          ~/.cargo/registry/cache
-          ~/.cargo/git/db
-          target
-        key: ${{ inputs.target }}-${{ hashFiles('rust-toolchain.toml') }}-${{ inputs.cache-key }}
+        path: ~/.cargo/registry/cache
+        key: crates-${{ inputs.package }}-${{ inputs.target }}-${{ hashFiles('rust-toolchain.toml') }}-${{ inputs.cache-key }}
 
     - name: Format
       shell: bash
@@ -49,7 +47,7 @@ runs:
       shell: bash
       env:
         PACKAGE: ${{ inputs.package }}
-      run: cargo check --locked -p "$PACKAGE"
+      run: cargo check --locked -p "$PACKAGE" --all-targets
 
     - name: Clippy
       shell: bash

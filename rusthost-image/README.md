@@ -1,6 +1,6 @@
 # rusthost-image
 
-Planned plugin for still-image processing, including WebP conversion.
+The second reference plugin, after [Arti](../rusthost-arti/README.md) and before [Transcode](../rusthost-transcode/README.md), will process still images and convert them to WebP.
 
 > **Status:** not implemented. This package is a scaffold: the binary prints a "not implemented" message and exits with an error. Everything described below is planned.
 
@@ -14,7 +14,8 @@ Tracking issue: [#6](https://github.com/csd113/RustHost-Plugins/issues/6)
 
 ## Boundaries
 
-- Video and audio belong to [rusthost-transcode](../rusthost-transcode/README.md). The two plugins stay separate, and this one will not depend on FFmpeg.
+- Image requires pure-Rust codecs and processing throughout. Native codec bindings, external codec executables and FFmpeg are excluded. This requirement is specific to Image.
+- Video and audio belong to [rusthost-transcode](../rusthost-transcode/README.md).
 - Source images are preserved unless the application explicitly asks to replace them.
 - Input size, decoding work and output will be bounded.
 

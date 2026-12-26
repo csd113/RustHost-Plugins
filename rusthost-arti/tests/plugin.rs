@@ -71,8 +71,46 @@ fn default_settings() -> Result<Map<String, Value>, Box<dyn Error>> {
 fn incompatible_state_stops_the_program_with_a_clear_status() -> TestResult {
     let state = tempfile::tempdir()?;
     let record = state.path().join("identity.json");
-    fs::write(&record, r#"{"format":2}"#)?;
-    let state_dir = state.path().to_str().ok_or("not a text path")?;
+    let mut fixture = tempfile::NamedTempFile::new_in(state.path())?;
+    std::io::Write::write_all(&mut fixture, br#"{"format":2}"#)?;
+    fixture.persist_noclobber(&record)?;
+    check_start_failure(state.path(), 1, default_settings()?, "incompatible version")?;
+    assert_eq!(fs::read_to_string(record)?, r#"{"format":2}"#);
+    Ok(())
+}
+
+#[test]
+fn zero_workers_is_a_configuration_error_before_opening_state() -> TestResult {
+    let state = tempfile::tempdir()?;
+    check_start_failure(
+        state.path(),
+        0,
+        default_settings()?,
+        "limits.worker_threads",
+    )?;
+    assert!(fs::read_dir(state.path())?.next().is_none());
+    Ok(())
+}
+
+/// Deserialization errors can quote a value supplied by the host. Check both
+/// the failed status and the retained log of the actual executable.
+#[test]
+fn invalid_settings_are_not_quoted_in_diagnostics() -> TestResult {
+    let state = tempfile::tempdir()?;
+    let mut settings = default_settings()?;
+    settings.insert("max_connections".into(), json!("private-setting-marker"));
+    check_start_failure(state.path(), 1, settings, "Check the Tor plugin settings")?;
+    assert!(fs::read_dir(state.path())?.next().is_none());
+    Ok(())
+}
+
+fn check_start_failure(
+    state: &Path,
+    workers: u64,
+    settings: Map<String, Value>,
+    expected: &str,
+) -> TestResult {
+    let state_dir = state.to_str().ok_or("not a text path")?;
 
     let mut child = Command::new(PROGRAM)
         .env_clear()
@@ -88,8 +126,8 @@ fn incompatible_state_stops_the_program_with_a_clear_status() -> TestResult {
             version: VERSION.parse()?,
         },
         state_dir: state_dir.to_owned(),
-        limits: Map::from_iter([("worker_threads".to_owned(), json!(1))]),
-        settings: default_settings()?,
+        limits: Map::from_iter([("worker_threads".to_owned(), json!(workers))]),
+        settings,
         secrets: BTreeMap::new(),
         streams: Some(StreamAccess {
             address: "unused".to_owned(),
@@ -120,14 +158,15 @@ fn incompatible_state_stops_the_program_with_a_clear_status() -> TestResult {
     let status = last.ok_or("no status")?;
     assert_eq!(status.state, ServiceState::Failed);
     let message = status.message.ok_or("no message")?;
-    assert!(message.contains("incompatible version"), "{message}");
+    assert!(message.contains(expected), "{message}");
     assert!(!child.wait()?.success());
     for text in [&message, &log] {
         assert!(
-            !text.contains(state_dir) && !text.contains("secret-token"),
+            !text.contains(state_dir)
+                && !text.contains("secret-token")
+                && !text.contains("private-setting-marker"),
             "{text}"
         );
     }
-    assert_eq!(fs::read_to_string(record)?, r#"{"format":2}"#);
     Ok(())
 }

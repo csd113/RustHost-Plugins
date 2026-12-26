@@ -20,12 +20,29 @@ const CHECK: Duration = Duration::from_millis(500);
 /// For Arti's background tasks, after everything else has ended.
 const TEARDOWN: Duration = Duration::from_millis(500);
 
+/// Tokio allocates a run queue and spawns a native thread per worker. Keep
+/// their nominal stack reservations within 1 GiB at the 2 MiB default. This
+/// is a startup safeguard, not a memory quota or a limit on blocking I/O.
+const MAX_WORKERS: usize = 512;
+
+fn worker_count(count: u64) -> Result<usize, CallError> {
+    usize::try_from(count)
+        .ok()
+        .filter(|threads| (1..=MAX_WORKERS).contains(threads))
+        .ok_or_else(|| {
+            CallError::new(
+                code::LIMIT_EXCEEDED,
+                format!("Set limits.worker_threads to a whole number from 1 to {MAX_WORKERS} in RustHost"),
+            )
+        })
+}
+
 pub fn run(service: &Service) -> Result<(), CallError> {
+    let threads = worker_count(service.worker_threads())?;
     let internal = |message: &str| CallError::new(code::INTERNAL, message);
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .map_err(|_installed| internal("the TLS library was set up twice"))?;
-    let threads = usize::try_from(service.worker_threads()).unwrap_or(usize::MAX);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(threads)
         .enable_all()

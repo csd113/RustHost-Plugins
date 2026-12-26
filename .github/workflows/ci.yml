@@ -36,6 +36,7 @@ jobs:
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
       any: ${{ steps.select.outputs.any }}
+      base: ${{ steps.select.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,15 +74,57 @@ jobs:
               ;;
           esac
           matrix=$(.github/scripts/affected.sh "${args[@]}")
+          jq -e 'type == "object" and (.include | type == "array") and
+            all(.include[]; (.package | startswith("rusthost-")) and
+            (.target | type == "string") and (.runner | type == "string"))' <<<"$matrix" >/dev/null
           {
             echo "matrix=$matrix"
             echo "any=$(jq '.include != []' <<<"$matrix")"
+            if [[ ${args[0]} == --base ]]; then echo "base=${args[1]}"; fi
           } >>"$GITHUB_OUTPUT"
           {
             echo '### Selected validation'
-            jq -r 'if .include == [] then "No package is affected; nothing was built."
+            jq -r 'if .include == [] then "Only release policy and tooling checks are needed."
                    else .include[] | "- `\(.package)` on `\(.target)`" end' <<<"$matrix"
           } >>"$GITHUB_STEP_SUMMARY"
+
+  policy:
+    name: Check release policy and selection
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: rustup toolchain install --profile minimal --no-self-update
+      - name: Validate workflows and permission boundaries
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 3000000 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
+          tar -xzOf "$archive" actionlint >"$RUNNER_TEMP/actionlint"
+          chmod 700 "$RUNNER_TEMP/actionlint"
+          "$RUNNER_TEMP/actionlint" -pyflakes "" .github/workflows/*.yml
+          ruby .github/scripts/policy.rb
+          for script in .github/scripts/*.sh .github/scripts/release/*.sh; do bash -n "$script"; done
+          node --test .github/scripts/tests/*.test.mjs
+      - name: Verify the release reader, disposable signing rehearsal and committed catalogue
+        env:
+          RELEASE_TOOLS: ${{ runner.temp }}/tools
+          OFFICIAL_KEY_SHA256: ${{ vars.OFFICIAL_KEY_SHA256 }}
+          CI_BASE: ${{ needs.plan.outputs.base }}
+        run: |
+          cargo fmt -p release-check --check
+          cargo clippy --locked -p release-check --all-targets --all-features -- \
+            -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
+          .github/scripts/release/build-tools.sh
+          node .github/scripts/release/run.mjs tools
+          RUSTHOST_RELEASE_REHEARSAL=1 cargo test --release --locked -p release-check --all-features
+          node .github/scripts/release/run.mjs ci
 
   validate:
     name: ${{ matrix.package }} (${{ matrix.target }})
@@ -106,7 +149,7 @@ jobs:
   # run of one package cannot stand in for a pull request's own result.
   required:
     name: ${{ github.event_name == 'workflow_dispatch' && 'Manual CI result' || 'CI required' }}
-    needs: [plan, validate]
+    needs: [plan, policy, validate]
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -114,11 +157,12 @@ jobs:
       - name: Require every selected job to pass
         env:
           PLAN: ${{ needs.plan.result }}
+          POLICY: ${{ needs.policy.result }}
           ANY: ${{ needs.plan.outputs.any }}
           VALIDATE: ${{ needs.validate.result }}
         run: |
-          echo "plan=$PLAN any=$ANY validate=$VALIDATE"
-          case "$PLAN/$ANY/$VALIDATE" in
-            success/true/success | success/false/skipped) ;;
+          echo "plan=$PLAN policy=$POLICY any=$ANY validate=$VALIDATE"
+          case "$PLAN/$POLICY/$ANY/$VALIDATE" in
+            success/success/true/success | success/success/false/skipped) ;;
             *) exit 1 ;;
           esac

@@ -2900,6 +2900,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "release-check"
+version = "0.0.0"
+dependencies = [
+ "minisign",
+ "rusthost-package",
+ "serde_json",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
 name = "reseeding_rng"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3030,6 +3041,7 @@ dependencies = [
  "futures",
  "rusthost-package",
  "rusthost-plugin",
+ "rustix",
  "rustls",
  "safelog",
  "serde",
@@ -5812,7 +5824,7 @@ dependencies = [
  "memchr",
  "nix",
  "typed-path",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 

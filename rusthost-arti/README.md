@@ -47,12 +47,12 @@ Change them with `rusthost-engine plugin settings rusthost-arti --set <name>=<va
 | `max_circuits` | 512 | 1–65535 | Visitor circuits open at the same time, idle ones included. Further visitors have to try again later |
 | `first_byte_timeout_secs` | 15 | 1–86400 | Closes a connection whose visitor sends nothing for this long after connecting |
 | `idle_timeout_secs` | 60 | 5–86400 | Closes a connection on which no byte moved in either direction for this long |
-| `limits.worker_threads` | 2 | from 1 | Threads that run Tor and all connections. Set it with `--set limits.worker_threads=4` |
+| `limits.worker_threads` | 2 | 1–512 | Threads that run Tor and all connections. Set it with `--set limits.worker_threads=4` |
 
 - **Enforced:** the plugin or Arti enforces every value in the table.
 - **Silent visitors:** a visitor who has sent nothing yet uses one of the plugin's `max_connections`, but none of RustHost's. Only the plugin's own limits end such a connection: `first_byte_timeout_secs`, or `idle_timeout_secs` if that is shorter. The default of 15 seconds leaves time for several round trips through slow Tor circuits, and browsers send their request at once.
 - **RustHost's limits also apply** once a visitor has sent something. The connection then uses one of RustHost's own `max_connections`. RustHost allows five seconds for the headers of a request and for the wait until the next one, and ends a response of which nothing was taken for `response_idle_secs` in the `[server]` section of its `settings.toml` (60 by default). A larger `idle_timeout_secs` cannot extend these times.
-- **`limits.worker_threads` is not a CPU limit:** Arti starts a few more threads for file access.
+- RustHost checks `limits.worker_threads` against the manifest. The plugin checks it again before allocating Tokio's per-worker queues and native threads. At Tokio's usual 2 MiB per stack, 512 workers alone can reserve 1 GiB of address space. This safety ceiling is provisional. Smaller systems can run out of resources earlier. Arti also uses threads for file access.
 - **Restart:** RustHost saves a new value at once and says that it needs a restart, but never restarts the plugin for it.
 - **Not limited:** nothing limits the plugin's bandwidth, processor time or memory. RustHost's resource figures for plugins are only measurements.
 
@@ -71,9 +71,13 @@ Everything is in `rusthost-data/plugins/rusthost-arti/`:
 
 Back up the whole `state` folder while the plugin is disabled, and keep the copy secret: whoever has it can impersonate your site. Never run two copies at the same time.
 
-If the key is missing, damaged or not the recorded one, the plugin stops with an explanation. It never replaces an identity on its own. It reads the key again right before the service starts, right after, and before it first reports the site as published, and stops if the key is not the recorded one.
+Only an empty `state/` allows a new identity. If just the record is missing, the plugin reconstructs it from the surviving key. If the key is missing, damaged or disagrees with the record, startup stops. The same applies when both are missing but other state survives. Restore the whole folder from a single backup. A completely empty restore is indistinguishable from first use.
 
-One gap remains, because Arti offers no way to start a service only with an existing key: if another program deletes the key in the moment between the last check and Arti's start, Arti deletes the short-term keys that belonged to it and creates a new key. The plugin then stops before anything is published and leaves the files as they are. Restore the whole `state` folder from a backup in that case. Do not change files in it while the plugin runs, because a later change is noticed only at the next start.
+Keep the state directory and keystore in place without links or redirects. The address record must be a private regular file of at most 4 KiB. On Unix the plugin checks for a single link, ownership by the RustHost account and mode `0600` or `0400`. On Windows, new records inherit the state directory's permissions. Check its ACL and any restored file's ACL before starting the plugin.
+
+The plugin syncs a new temporary file in the same directory and installs it only if the destination is absent. It leaves interrupted writes and unexpected files alone. Check the backup and permissions before moving any of them.
+
+The plugin checks the address immediately before and after launch and before first reporting publication. Arti can still generate a key and remove old short-term keys if another program deletes the key between the check and launch. The plugin stops on a mismatch and preserves the address record. Arti starts background tasks during launch, so these checks cannot rule out every race. Keep the state directory private and leave it untouched while the plugin runs.
 
 An identity from RustHost's former built-in Tor support is not imported.
 
@@ -82,7 +86,7 @@ An identity from RustHost's former built-in Tor support is not imported.
 - The plugin connects to Tor relays over the internet and to nothing else. It contacts no project server and sends no telemetry.
 - It opens no listening port. Visitors arrive through Tor and are passed to RustHost over a private local connection that leads only to the public site.
 - Only port 80 of the onion service is open. HTTPS is not needed there, because Tor already encrypts and authenticates the connection.
-- The log contains status changes and reached limits, but no addresses, visitors, circuits or paths. RustHost cannot see where a Tor visitor comes from either.
+- The plugin logs status changes, reached limits and sanitized failures. A Rust panic reports a fixed internal error without the payload, source location or backtrace. The address belongs in local operator status and stays out of these log messages.
 - Your internet provider can see that this computer uses Tor.
 - **Your site can still reveal who you are.** If it is also reachable over ordinary HTTP, anyone can link both. For an anonymous site, let RustHost listen on `127.0.0.1` only and check the content of your pages.
 
@@ -108,6 +112,8 @@ An identity from RustHost's former built-in Tor support is not imported.
 | "belongs to another account or is open to other accounts" | See [Permissions](#permissions) |
 | "the onion identity is missing", "is damaged", "is not the one", "was removed or replaced" | Restore `state` from a backup. For a new address instead, remove the plugin and delete its data |
 | "written by an incompatible version" | Install the newer plugin version again |
+| "identity.json must be a private regular file" | Check ownership and access. Restore a private copy from the same backup as the key |
+| "An internal error occurred in the Tor plugin" | Check the local plugin status. If it stopped repeatedly, investigate the setup before restarting |
 | "Visitors are refused because … was reached" (log) | Raise that setting |
 | "Visitors cannot reach the site because RustHost does not accept their connections" (log) | Look in RustHost's own log, `rusthost-data/runtime/logs/rusthost.log`. If it reports its connection limit, raise `max_connections` in the `[server]` section |
 
@@ -121,11 +127,12 @@ On Linux and macOS, Arti refuses to use a private key that other accounts could 
 
 - `state/arti`, `state/cache` and everything in them belong to the account that runs RustHost.
 - Only that account can open these two folders and the key folder `state/arti/keystore` (mode `700`).
+- The account owns `state/identity.json` (normally mode `600`). Symbolic links and multiple hard links are refused.
 - No other account can write to a file in them or to any folder above, up to the root folder. The folders above belong to RustHost's account or to root.
 
 This usually breaks when RustHost ran once as another user, such as root, or when a backup was restored without its permissions. Stop RustHost and look at the owners and modes first, for example with `ls -la`. Then correct only what differs, as the owner or an administrator, and always run RustHost as the same user. Do not open the folders to more accounts to get rid of the message.
 
-On Windows, Arti does not check this. Keep `rusthost-data` in a folder that only RustHost's account and administrators can open.
+On Windows, the plugin refuses reparse points for the record. New files inherit the private directory's access control list. Neither Arti nor the plugin audits the Windows permissions of restored files. Keep `rusthost-data` accessible only to RustHost's account and administrators.
 
 ## Compatibility
 
@@ -171,4 +178,4 @@ Check the dependencies for known vulnerabilities in the plugin's folder, where [
 
 The tests do not replace a visit through Tor. Before a release, install the package in a separate RustHost instance and open its address with a Tor client that shares nothing with it, such as Tor Browser.
 
-The repository's release workflow does not build or sign `.rhp` packages yet.
+The package includes the manifest, both schemas, this README, the [license](LICENSE) and [third-party notices](licenses/THIRD-PARTY.txt). Review the notices whenever a dependency changes. The repository's `.github/RELEASING.md` describes the package checks and signing approvals. Official publication remains disabled. No Arti release targets are configured.

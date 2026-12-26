@@ -16,7 +16,8 @@ executable = "bin/rusthost-arti"
 lifecycle = "persistent"
 
 [limits]
-worker_threads = { default = 2, min = 1 }
+# At Tokio's usual 2 MiB per worker, 512 can already reserve 1 GiB of stacks.
+worker_threads = { default = 2, min = 1, max = 512 }
 
 [[host]]
 capability = "site-ingress"
