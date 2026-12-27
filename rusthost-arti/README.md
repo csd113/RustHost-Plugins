@@ -8,10 +8,17 @@ Once it is enabled, the same site that RustHost serves over HTTP is also availab
 
 ## Installation
 
-You need a RustHost build with the plugin platform (plugin protocol 1). Its program is `rusthost-engine`, or `rusthost-engine.exe` on Windows. Build the package as described in [Development](#development), then:
+Arti 0.1.0 needs plugin protocol 1 and the `site-ingress` capability. Native checks cover macOS and Linux on ARM64 and x86-64, plus Windows x86-64 MSVC. The current engine has no official publisher key. The managed path below requires a trusted engine and a published catalogue.
+
+Run `rusthost-engine plugin check-updates --source official` and review `rusthost-engine plugin available`. Use `rusthost-engine tor install` only when ready to publish your site over Tor. Alternatively, use `rusthost-engine plugin install rusthost-arti --source official --no-enable` and review settings before `rusthost-engine plugin enable rusthost-arti`. Check again manually before requesting `rusthost-engine plugin update rusthost-arti`. No automatic updates or key changes occur.
+
+For a signed offline file, compare its size and SHA-256 with a trusted receipt. Run `rusthost-engine package inspect FILE.rhp`, then `rusthost-engine plugin install FILE.rhp --no-enable` for the matching target. Confirm the full publisher key independently at installation. Inspection cannot establish publisher trust.
+
+For a local unsigned test only, build the package as described in [Development](#development). Substitute your native filename below. The engine program ends in `.exe` on Windows.
 
 ```bash
-rusthost-engine plugin install rusthost-arti-0.1.0-<target>.rhp --trust-unverified
+rusthost-engine plugin install ./rusthost-arti-0.1.0-aarch64-apple-darwin.rhp --trust-unverified --no-enable
+rusthost-engine plugin enable rusthost-arti
 ```
 
 RustHost shows what the plugin may do and asks before it installs anything. `--trust-unverified` is needed because a package that you built is not signed. For the same reason, RustHost asks for `--reuse-data` before another build gets the existing settings and onion identity.

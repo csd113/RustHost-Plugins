@@ -4,7 +4,15 @@ Transcode inspects local media, converts video and standalone audio, and measure
 
 **Development version 0.1.0** uses plugin format and protocol 1. The SDK, package reader and packer share [RustHost revision 4a75a998](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/architecture/application-and-plugin-platform.md). Installation and media playback were exercised on Apple Silicon macOS. CI targets macOS and Linux on Arm64 and x86-64, plus Windows x64. No official packages or signed catalogue are available.
 
+## Managed installation and updates
+
+Once a trusted engine and official catalogue are available, run `rusthost-engine plugin check-updates --source official`. Review `rusthost-engine plugin available` and use `rusthost-engine plugin install rusthost-transcode --source official` to install the compatible native package. Repeat the check before requesting `rusthost-engine plugin update rusthost-transcode`. Checks and updates are manual. Confirm any signing key change for that source separately.
+
 ## Install and verify offline
+
+For a signed file, compare the size and SHA-256 with a trusted release receipt, run `rusthost-engine package inspect FILE.rhp` and then `rusthost-engine plugin install FILE.rhp`. Confirm the full public key through an independent channel. Inspection alone does not establish trust.
+
+### Unsigned development builds
 
 Build from the workspace with the pinned Rust 1.101.0 toolchain. Use the matching `rusthost-pack` from the engine's `rusthost-package` crate with feature `pack`. Set `DIST` to a fresh private destination. The example uses the native macOS or Linux binary. On Windows supply the `.exe` file.
 

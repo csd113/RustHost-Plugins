@@ -26,12 +26,25 @@ Static hosting, HTTP/HTTPS serving, SQLite, the standard application runtime and
 
 The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/architecture/application-and-plugin-platform.md). All three implementations use package format 1 and protocol 1.
 
-## Independent plugins
+## Installing and updating one plugin
 
-- **Builds:** each plugin is its own Cargo package and can be built alone.
-- **Versions:** each plugin sets its own version in its `Cargo.toml`, starting at 0.1.0.
-- **Releases:** each plugin will have its own release tags and assets. Updating one will not require a new RustHost release or a release of another plugin.
-- **Compatibility:** each plugin documents the plugin protocol versions and platforms it supports.
+Arti, Image and Transcode each start at 0.1.0. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. **No release target is enabled.** A CI target alone does not promise an installable package. The current engine alpha has no built-in official signing key. Use the plugin READMEs for local testing.
+
+Once an engine trusts the publisher and a signed catalogue is available, use that catalogue to select by plugin ID, compatible version, protocol and exact native target. For example, to review and install Image and later request an update for Image alone, run these commands on the intended instance.
+
+```sh
+rusthost-engine source list
+rusthost-engine plugin check-updates --source official
+rusthost-engine plugin available
+rusthost-engine plugin install rusthost-image --source official
+rusthost-engine plugin show rusthost-image
+rusthost-engine plugin check-updates --source official
+rusthost-engine plugin update rusthost-image
+```
+
+Checks and changes are operator initiated. Review the publisher, requested permissions and dependencies before approving. A new signing key requires confirmation for that source. Each plugin has its own tag and [release assets](https://github.com/csd113/RustHost-Plugins/releases). GitHub release order is irrelevant to selection.
+
+For a signed offline file, compare its SHA-256 and size with a trusted receipt. Inspect it with `rusthost-engine package inspect FILE.rhp`, then use `rusthost-engine plugin install FILE.rhp` and confirm the full public key from an independent channel. Inspection alone does not authenticate it. Native programs run with the host account's privileges.
 
 ## Development
 
