@@ -2,7 +2,7 @@
 
 Image inspects, transforms and converts one host-supplied file per job. A default conversion creates a **lossless WebP** and removes identifying metadata. JPEG and PNG are also available for stills. An animated GIF becomes an animated WebP.
 
-This is the unreleased `rusthost-image` 0.1.0 plugin for [issue 6](https://github.com/csd113/RustHost-Plugins/issues/6). The SDK, package reader and packer use [RustHost 4a75a998](https://github.com/csd113/RustHost/tree/4a75a9986646f03f6d1a6bff6891531e6662c7a3), plugin protocol 1. Native CI is configured for macOS and Linux on ARM64 and x86-64, and Windows on x86-64 MSVC. No release platforms are enabled.
+This is the `rusthost-image` 0.1.0 plugin for [issue 6](https://github.com/csd113/RustHost-Plugins/issues/6). The SDK, package reader and packer use [RustHost 4a75a998](https://github.com/csd113/RustHost/tree/4a75a9986646f03f6d1a6bff6891531e6662c7a3), plugin protocol 1. Native CI is configured for macOS and Linux on ARM64 and x86-64, and Windows on x86-64 MSVC. Packaging uses the same five targets. Check the signed catalogue for availability.
 
 ## Install and run
 

@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pluginId, requireThat, runners, version } from '../metadata.mjs';
-import { advance, catalogue, committed, expectedAssets } from './catalogue.mjs';
-import { indexFiles, reader, same, sha256, temporary, toolDigests } from './files.mjs';
-import { approved, github, publish, published } from './github.mjs';
+import { advance, catalogue, committed } from './catalogue.mjs';
+import { indexFiles, reader, same, temporary, toolDigests } from './files.mjs';
+import { approved, github, publish } from './github.mjs';
 import { assemble, native, nativeDir, verify } from './packages.mjs';
 import { bind, checkedNotes, checkSources, makePlan, tagOf } from './plan.mjs';
 import { sign, unchanged } from './sign.mjs';
@@ -64,7 +64,7 @@ function checkCatalogue(tools) {
 }
 
 function summary(plan, receipt) {
-  const rows = [`${plan.commit}  run ${plan.run} attempt ${plan.attempt}`, plan.notes,
+  const rows = [`${tagOf(plan)} at ${plan.commit}  run ${plan.run} attempt ${plan.attempt}`, plan.notes,
     ...receipt.records.flatMap(r => [r.file, `binary ${r.binary.size} bytes  SHA-256 ${r.binary.sha256}`,
       `package digest ${r.digest}`, `archive ${r.size} bytes  SHA-256 ${r.sha256}`])];
   appendFileSync(env.GITHUB_STEP_SUMMARY, rows.map(row => '    ' + row).join('\n') + '\n');
@@ -95,7 +95,7 @@ function run(command) {
 
   const plan = boundPlan();
   if (command === 'native') return native(plan, env.TARGET, path('build.jsonl'), path('native'));
-  if (command === 'approve-sign') return approved(github(token), plan, 'sign');
+  if (command === 'approve') return approved(github(token), plan);
 
   const tools = path('tools');
   const expected = data('TOOL_DIGESTS');
@@ -122,19 +122,10 @@ function run(command) {
     return output('verified', signed);
   }
   if (command === 'publish') {
-    const { publication, review } = publish(github(token), plan, path('signed'), signed, tools);
+    const { review } = publish(github(token), plan, path('signed'), signed, tools, path('published'));
     appendFileSync(env.GITHUB_STEP_SUMMARY, `### Verified assets for catalogue serial ${plan.serial + 1}\n\n` +
       review.map(line => '    ' + line).join('\n') + '\n');
-    return output('publication', { ...publication, readback: sha256(JSON.stringify(review)) });
-  }
-  if (command === 'readback') {
-    const api = github(token);
-    approved(api, plan, 'catalogue');
-    const previous = committed(tools, plan.key);
-    same(previous.serial, plan.serial, 'Stale catalogue');
-    const { readback, ...publication } = data('PUBLICATION');
-    const review = published(api, path('published'), expectedAssets(plan, previous, signed), plan, publication);
-    return same(sha256(JSON.stringify(review)), readback, 'Published assets changed after review');
+    return;
   }
   if (command === 'catalogue') {
     return catalogue(plan, tools, path('published'), path('catalogue'), signed, credentials);

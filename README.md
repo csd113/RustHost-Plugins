@@ -2,7 +2,7 @@
 
 Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Each is a separate native executable that adds one specialized capability without adding its dependencies to the RustHost core.
 
-> **In development.** Arti, Image and Transcode are available for local testing. The other six plugins are scaffolds. No official package or signed catalogue has been published.
+> **In development.** Arti, Image and Transcode are available for local testing. The other six plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
 
 ## Plugins
 
@@ -11,12 +11,12 @@ Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). E
 | [rusthost-acme](rusthost-acme/README.md) | Automatic TLS certificate issuance and renewal | [#1](https://github.com/csd113/RustHost-Plugins/issues/1) | Not implemented |
 | [rusthost-backup](rusthost-backup/README.md) | Backup, verification and restore | [#2](https://github.com/csd113/RustHost-Plugins/issues/2) | Not implemented |
 | [rusthost-dashboard](rusthost-dashboard/README.md) | Native desktop dashboard | [#3](https://github.com/csd113/RustHost-Plugins/issues/3) | Not implemented |
-| [rusthost-transcode](rusthost-transcode/README.md) | Local video and audio conversion, inspection and waveforms with OxideAV | [#4](https://github.com/csd113/RustHost-Plugins/issues/4) | Implemented, not released |
+| [rusthost-transcode](rusthost-transcode/README.md) | Local video and audio conversion, inspection and waveforms with OxideAV | [#4](https://github.com/csd113/RustHost-Plugins/issues/4) | Implemented |
 | [rusthost-security](rusthost-security/README.md) | CAPTCHA and advanced authentication | [#5](https://github.com/csd113/RustHost-Plugins/issues/5) | Not implemented |
-| [rusthost-image](rusthost-image/README.md) | Pure-Rust still-image processing and WebP | [#6](https://github.com/csd113/RustHost-Plugins/issues/6) | Implemented, not released |
+| [rusthost-image](rusthost-image/README.md) | Pure-Rust still-image processing and WebP | [#6](https://github.com/csd113/RustHost-Plugins/issues/6) | Implemented |
 | [rusthost-email](rusthost-email/README.md) | SMTP and transactional email | [#7](https://github.com/csd113/RustHost-Plugins/issues/7) | Not implemented |
 | [rusthost-rustwave](rusthost-rustwave/README.md) | RustWave audio/AFSK and Bluetooth mesh integration | [#8](https://github.com/csd113/RustHost-Plugins/issues/8) | Not implemented |
-| [rusthost-arti](rusthost-arti/README.md) | Tor onion-service hosting via Arti | [#9](https://github.com/csd113/RustHost-Plugins/issues/9) | Implemented, not released |
+| [rusthost-arti](rusthost-arti/README.md) | Tor onion-service hosting via Arti | [#9](https://github.com/csd113/RustHost-Plugins/issues/9) | Implemented |
 
 ## What stays in RustHost
 
@@ -28,7 +28,7 @@ The SDK, installer reader and packer use the same pinned revision of the [RustHo
 
 ## Installing and updating one plugin
 
-Arti, Image and Transcode each start at 0.1.0. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. **No release target is enabled.** A CI target alone does not promise an installable package. The current engine alpha has no built-in official signing key. Use the plugin READMEs for local testing.
+Arti, Image and Transcode each start at 0.1.0. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. These five targets are configured for independent releases. Only signed catalogue entries identify available packages. The current engine alpha has no built-in official signing key. Use the plugin READMEs for local testing.
 
 Once an engine trusts the publisher and a signed catalogue is available, use that catalogue to select by plugin ID, compatible version, protocol and exact native target. For example, to review and install Image and later request an update for Image alone, run these commands on the intended instance.
 
@@ -80,7 +80,7 @@ check-targets = ["x86_64-pc-windows-msvc"]
 release-targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 ```
 
-Available targets are in [targets.json](.github/scripts/targets.json). **Official publication is disabled.** No plugin declares `release-targets`. The [release guide](.github/RELEASING.md) describes the independent `.rhp` builds, signing approvals, owner setup and catalogue handoff.
+Available targets are in [targets.json](.github/scripts/targets.json). The [release guide](.github/RELEASING.md) describes the independent `.rhp` builds, one owner review per tag and automated catalogue PR.
 
 ## License
 

@@ -75,6 +75,14 @@ export function advance(previous, current) {
   requireThat(added.size === 1 && !retained.has([...added][0]), 'Expected exactly one new plugin version');
 }
 
+// An authentic next serial alone could belong to a different release run.
+export function checkUpdate(plan, previous, next) {
+  advance(previous, next);
+  const added = [...next.rows.values()].filter(row => tagOf(row) === tagOf(plan));
+  same(added.map(row => row.target).sort(), [...plan.targets].sort(), 'Wrong plugin or platforms');
+  for (const row of added) same(row.notes, releaseNotes(plan), 'Wrong source or run');
+}
+
 export function expectedAssets(plan, previous, signed) {
   checkReceipt(plan, signed);
   const rows = new Map(previous.rows);
@@ -87,7 +95,7 @@ export function expectedAssets(plan, previous, signed) {
   return rows;
 }
 
-// Both the publication receipt and the independent signing job must check
+// Check at publication and again before catalogue signing. Authenticate
 // every retained package against the signed baseline and the full key.
 export function verifyPublished(plan, tools, dir, signed, previous) {
   same(previous.serial, plan.serial, 'Catalogue changed after approval');

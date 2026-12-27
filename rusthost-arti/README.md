@@ -2,7 +2,7 @@
 
 Publishes the public site of [RustHost](https://github.com/csd113/RustHost) as a Tor onion service. [Arti](https://arti.torproject.org), Tor's own Rust implementation, is part of the plugin, so no separate Tor installation is needed.
 
-> **Status:** implemented and tested against RustHost's engine alpha. There is no published release yet, so for now you build the package yourself. See [#9](https://github.com/csd113/RustHost-Plugins/issues/9).
+> **Status:** implemented and tested against RustHost's engine alpha. Until a compatible signed package is available, build locally. See [#9](https://github.com/csd113/RustHost-Plugins/issues/9).
 
 Once it is enabled, the same site that RustHost serves over HTTP is also available at a `.onion` address. RustHost works as usual without the plugin.
 
@@ -185,4 +185,4 @@ Check the dependencies for known vulnerabilities in the plugin's folder, where [
 
 The tests do not replace a visit through Tor. Before a release, install the package in a separate RustHost instance and open its address with a Tor client that shares nothing with it, such as Tor Browser.
 
-The package includes the manifest, both schemas, this README, the [license](LICENSE) and [third-party notices](licenses/THIRD-PARTY.txt). Review the notices whenever a dependency changes. The repository's `.github/RELEASING.md` describes the package checks and signing approvals. Official publication remains disabled. No Arti release targets are configured.
+The package includes the manifest, both schemas, this README, the [license](LICENSE) and [third-party notices](licenses/THIRD-PARTY.txt). Review the notices whenever a dependency changes. The repository's `.github/RELEASING.md` describes the package checks and single release approval. All five native targets are configured for packaging.

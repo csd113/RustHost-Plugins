@@ -60,14 +60,14 @@ export function bind(env, pkg, head) {
   if (official) {
     // The approvals endpoint is keyed by run ID. A rerun reuses that ID
     // and cannot prove which attempt the owner reviewed.
-    requireThat(attempt === '1', 'Start a new dispatch on the approved tag for fresh reviews');
+    requireThat(attempt === '1', 'Start a new dispatch on the approved tag for a fresh review');
     requireThat(env.GITHUB_REPOSITORY === repository && env.GITHUB_REPOSITORY_ID === '1509511041' &&
       env.GITHUB_REF_PROTECTED === 'true' && env.GITHUB_ACTOR_ID === '1637164' &&
       ['push', 'workflow_dispatch'].includes(event) &&
       env.GITHUB_ACTOR === 'csd113' && env.GITHUB_TRIGGERING_ACTOR === 'csd113' &&
       name === tagOf({ id: pkg.name, version: pkg.version }) && ref === `refs/tags/${name}` &&
-      env.APPROVED_RELEASE_SHA === commit && /^[a-f0-9]{64}$/.test(env.OFFICIAL_KEY_SHA256),
-      'Official release requires owner approval, pinned key and protected repository tag');
+      /^[a-f0-9]{64}$/.test(env.OFFICIAL_KEY_SHA256),
+      'Official release requires owner, pinned key and protected repository tag');
   } else {
     requireThat(event === 'workflow_dispatch' && type === 'branch' && ref === `refs/heads/${name}`,
       'Only branch dispatch can rehearse an unsigned build');

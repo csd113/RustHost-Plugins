@@ -138,6 +138,13 @@ test('target refusal and protected tag, version, commit and owner gates', () => 
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /no release-targets/);
   }
+  for (const id of ['rusthost-arti', 'rusthost-image', 'rusthost-transcode']) {
+    const pkg = members.get(id);
+    const tag = tagOf({ id, version: pkg.version });
+    assert.equal(release({ GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: tag }, members), pkg);
+    assert.deepEqual(matrix(['--package', id]).include.map(row => row.target), pkg.checks);
+    assert.deepEqual(select(members, [id + '/src/main.rs'], graph, graph), [id]);
+  }
   const present = new Map([[reference.name, { ...reference, releases: [reference.checks[0]] }]]);
   const tag = tagOf({ id: reference.name, version: reference.version });
   const sha = 'a'.repeat(40);
@@ -145,12 +152,12 @@ test('target refusal and protected tag, version, commit and owner gates', () => 
     GITHUB_REF: 'refs/tags/' + tag, GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', GITHUB_EVENT_NAME: 'push',
     GITHUB_ACTOR: 'csd113', GITHUB_ACTOR_ID: '1637164', GITHUB_REPOSITORY_ID: '1509511041',
     GITHUB_TRIGGERING_ACTOR: 'csd113', GITHUB_REF_PROTECTED: 'true',
-    GITHUB_REPOSITORY: 'csd113/RustHost-Plugins', APPROVED_RELEASE_SHA: sha, OFFICIAL_KEY_SHA256: 'b'.repeat(64) };
+    GITHUB_REPOSITORY: 'csd113/RustHost-Plugins', OFFICIAL_KEY_SHA256: 'b'.repeat(64) };
   const plan = e => bind(e, release(e, present), sha);
   assert.deepEqual(plan(env).targets, [reference.checks[0]]);
   for (const fields of [{ GITHUB_REF_NAME: tag + '0' }, { PACKAGE: 'rusthost-not-a-member' }, { GITHUB_SHA: 'b'.repeat(40) },
     { GITHUB_REF_PROTECTED: 'false' }, { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_TRIGGERING_ACTOR: 'other' },
-    { APPROVED_RELEASE_SHA: '' }, { OFFICIAL_KEY_SHA256: '' }, { GITHUB_REPOSITORY: 'other/repo' },
+    { GITHUB_REF: 'refs/tags/other' }, { OFFICIAL_KEY_SHA256: '' }, { GITHUB_REPOSITORY: 'other/repo' },
     { GITHUB_RUN_ATTEMPT: '2' }, { GITHUB_ACTOR_ID: '1' }, { GITHUB_REPOSITORY_ID: '1' }]) {
     assert.throws(() => plan({ ...env, ...fields }));
   }

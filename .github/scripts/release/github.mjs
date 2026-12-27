@@ -1,4 +1,4 @@
-// All repository access is confined to this adapter. No release asset URL,
+// Workflow repository access is confined to this adapter. No release asset URL,
 // credential or owner from a catalogue is used as a command or destination.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -29,12 +29,14 @@ export function github(token) {
   return {
     get: endpoint => JSON.parse(gh(api(endpoint))),
     asset: (id, size) => gh([...api(`releases/assets/${id}`), '-H', 'Accept: application/octet-stream'], size + 1),
-    draft(plan, paths) {
+    draft(plan, paths, retained) {
       const tag = tagOf(plan);
       // Include drafts visible to this writer. Never resume an interrupted
       // upload implicitly. Selection and downloads always use exact tags.
       const existing = gh([...api('releases?per_page=100'), '--paginate', '--jq', '.[].tag_name']);
-      requireThat(!existing.toString().split('\n').includes(tag), 'Resolve the existing draft or release first');
+      // The CLI may still be waiting for the preceding catalogue PR. Refuse
+      // to start a second publication against that same signed baseline.
+      checkPublishedTags(existing.toString().trim().split('\n'), retained, tag);
       gh(['release', 'create', tag, '--draft', '--verify-tag', '--latest=false', '--target', plan.commit,
         '--title', `${plan.id} ${plan.version}`, '--notes', releaseNotes(plan),
         ...(plan.version.includes('-') ? ['--prerelease'] : []), '--', ...paths]);
@@ -44,6 +46,13 @@ export function github(token) {
       gh([...api(`releases/${id}`), '--method', 'PATCH', '-F', 'draft=false', '-f', 'make_latest=false']);
     },
   };
+}
+
+export function checkPublishedTags(tags, retained, tag) {
+  const known = new Set([...retained.values()].map(tagOf));
+  requireThat(!tags.includes(tag), 'Resolve the existing draft or release first');
+  requireThat(tags.every(t => !/^rusthost-.*-v[0-9]/.test(t) || known.has(t)),
+    'Finish the previous catalogue update first');
 }
 
 function currentRef(api, plan) {
@@ -62,7 +71,7 @@ function currentRef(api, plan) {
 
 // A PR result or a manually selected package cannot authorize a tag. Check
 // the actual push workflow and its latest attempt on the exact main commit.
-function requiredCI(api, plan) {
+export function requiredCI(api, plan) {
   const runs = api.get(`actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=${plan.commit}&per_page=2`);
   const [run] = runs.workflow_runs;
   const successful = item => item.head_sha === plan.commit && item.status === 'completed' && item.conclusion === 'success';
@@ -78,27 +87,17 @@ function requiredCI(api, plan) {
 
 // A named environment alone is not proof of protection. Check the recorded
 // owner review before the secret-bearing steps and before creating a draft.
-export function approved(api, plan, job) {
-  const stages = ['sign', 'publish', 'catalogue'];
-  requireThat(plan.key && plan.ref === `refs/tags/${tagOf(plan)}` && plan.attempt === '1' &&
-    stages.includes(job), 'Not an official first-attempt tag job');
+export function approved(api, plan) {
+  requireThat(plan.key && plan.ref === `refs/tags/${tagOf(plan)}` && plan.attempt === '1',
+    'Not an official first-attempt tag job');
   currentRef(api, plan);
   requiredCI(api, plan);
   const reviews = api.get(`actions/runs/${plan.run}/approvals`);
-  // History is run-scoped, with no attempt or job ID and no ordering
-  // guarantee. Each sequential job must see exactly one additional review.
-  const expected = stages.slice(0, stages.indexOf(job) + 1).map(s => s === 'publish' ? 'release' : 'release-signing');
-  const ids = new Map();
-  const names = reviews.map(review => {
-    requireThat(review.state === 'approved' && review.user.login === 'csd113' && review.user.id === 1637164 &&
-      review.environments.length === 1, 'Missing explicit owner approval for this deployment');
-    const { id, name } = review.environments[0];
-    requireThat(numericId(id) && (!ids.has(name) || ids.get(name) === id), 'Deployment environment changed');
-    ids.set(name, id);
-    return name;
-  });
-  same(names.sort(), expected.sort(), 'Missing or ambiguous deployment reviews');
-  same(new Set(ids.values()).size, ids.size, 'Ambiguous deployment environments');
+  const [review] = reviews;
+  requireThat(reviews.length === 1 && review.state === 'approved' &&
+    review.user.login === 'csd113' && review.user.id === 1637164 &&
+    review.environments.length === 1 && review.environments[0].name === 'release-signing' &&
+    numericId(review.environments[0].id), 'Missing or ambiguous owner deployment approval');
 }
 
 function assets(release, expected, item, notes, draft) {
@@ -130,14 +129,14 @@ function download(api, dir, ids, expected) {
   }
 }
 
-export function publish(api, plan, dir, signed, tools) {
-  approved(api, plan, 'publish');
+export function publish(api, plan, dir, signed, tools, folder) {
+  approved(api, plan);
   const previous = committed(tools, plan.key);
   same(previous.serial, plan.serial, 'Stale catalogue');
   const rows = expectedAssets(plan, previous, signed);
   compareBytes(plan, dir, signed);
   const expected = new Map(signed.records.map(row => [row.file, row]));
-  const id = api.draft(plan, signed.records.map(row => join(dir, row.file)));
+  const id = api.draft(plan, signed.records.map(row => join(dir, row.file)), previous.rows);
   requireThat(numericId(id), 'No draft release ID');
   const fetch = draft => {
     const release = api.get(`releases/${id}`);
@@ -154,17 +153,11 @@ export function publish(api, plan, dir, signed, tools) {
   api.publish(id);
   same(fetch(false), uploaded, 'Published asset set differs from draft');
   const publication = { id, assets: Object.fromEntries(uploaded) };
-  // GitHub asks for an environment review before the next job starts.
-  // Complete the entire readback here so its evidence is available then.
-  return temporary(stage => {
-    const folder = join(stage, 'published');
-    const review = published(api, folder, rows, plan, publication);
-    verifyPublished(plan, tools, folder, signed, previous);
-    return { publication, review };
-  });
+  const review = published(api, folder, rows, plan, publication);
+  verifyPublished(plan, tools, folder, signed, previous);
+  return { publication, review };
 }
 
-// Fetch by repository and asset ID both before and after the last approval.
 export function published(api, dir, rows, plan, publication) {
   const releases = new Map();
   const review = [];

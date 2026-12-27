@@ -9,7 +9,8 @@ repository.workspace = true
 publish = false
 
 [package.metadata.ci]
-check-targets = [
+release-targets = [
+    "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",

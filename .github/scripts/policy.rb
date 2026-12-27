@@ -101,12 +101,7 @@ assert_policy(release['concurrency'] == { 'group' => 'official-plugin-catalogue'
 assert_policy(jobs['native']['steps'].any? { |step|
   step['run']&.include?('cargo build --locked --release -p "$PACKAGE" --message-format=json-render-diagnostics')
 }, 'missing locked native release build')
-assert_policy(jobs.keys.sort == %w[build catalogue check native prepare publish sign verify], 'release job set')
-assert_policy(jobs['publish'].dig('outputs', 'publication') == '${{ steps.publish.outputs.publication }}' &&
-              jobs['publish']['steps'].any? { |s| s['id'] == 'publish' &&
-                s.dig('env', 'TOOL_DIGESTS') == '${{ needs.prepare.outputs.digests }}' } &&
-              jobs['catalogue']['steps'].any? { |s| s.dig('env', 'PUBLICATION') == '${{ needs.publish.outputs.publication }}' },
-              'unbound published release identity')
+assert_policy(jobs.keys.sort == %w[build check native prepare release], 'release job set')
 native = jobs['build']['steps'].find { |s| s.dig('with', 'pattern') }
 assert_policy(jobs['prepare'].dig('outputs', 'single') == '${{ steps.plan.outputs.single }}' && native &&
               native.dig('with', 'name') == '${{ needs.prepare.outputs.single }}' &&
@@ -117,38 +112,35 @@ events = release['on'] || release[true]
 assert_policy(events.keys.sort == %w[push workflow_dispatch] && events['push'] == { 'tags' => ['rusthost-*-v[0-9]*'] },
               'release trigger')
 assert_policy(!release.fetch('env').to_s.match?(secret), 'workflow secrets')
-environments = { 'sign' => 'release-signing', 'publish' => 'release', 'catalogue' => 'release-signing' }
 official = "github.repository == 'csd113/RustHost-Plugins' && github.ref_type == 'tag' && " \
            "github.ref_protected && github.actor == 'csd113' && github.triggering_actor == 'csd113' && " \
-           "vars.APPROVED_RELEASE_SHA == github.sha && vars.OFFICIAL_KEY_SHA256 != ''"
+           "vars.OFFICIAL_KEY_SHA256 != ''"
 jobs.each do |name, job|
-  protected_job = environments.key?(name)
-  permissions = protected_job ? { 'actions' => 'read', 'contents' => name == 'publish' ? 'write' : 'read' } : readonly
-  assert_policy(job.fetch('permissions', readonly) == permissions && job['environment'] == environments[name], 'wrong permissions or environment')
   assert_policy(!job['continue-on-error'] && !job.to_s.match?(/cache-key|actions\/cache@|pull_request_target/), 'unsafe release build')
-  assert_policy(!job.fetch('env', {}).to_s.match?(secret), 'job-wide signing key')
-  if protected_job
-    assert_policy(job['runs-on'] == 'ubuntu-24.04' && job['if'] == official &&
-                  job['steps'].none? { |s| s['uses'] == './.github/actions/validate' },
-                  'unprotected deployment')
-  else
-    assert_policy(!job.key?('if'), 'skippable build or verification')
+  if name != 'release'
+    assert_policy(!job.key?('if') && !job['environment'] && job.fetch('permissions', readonly) == readonly &&
+                  !job.to_s.match?(secret), 'skippable or privileged build')
+    next
   end
-  signers = job.fetch('steps').select { |step| step.to_s.match?(secret) }
-  assert_policy(signers.size == (%w[sign catalogue].include?(name) ? 1 : 0), 'wrong signing step count')
-  signers.each do |step|
-    assert_policy(step.fetch('run').start_with?("node .github/scripts/release/run.mjs #{name}") &&
-                  step.fetch('env') == { 'MINISIGN_KEY' => '${{ secrets.MINISIGN_KEY }}',
-                                         'MINISIGN_PASSWORD' => '${{ secrets.MINISIGN_PASSWORD }}' },
-                  'secret outside isolated signing step')
-  end
+  assert_policy(job['runs-on'] == 'ubuntu-24.04' && job['if'] == official &&
+                job['name'] == 'Release ${{ github.ref_name }} at ${{ github.sha }}' &&
+                job['environment'] == 'release-signing' && !job['env'].to_s.match?(secret) &&
+                job['permissions'] == { 'actions' => 'read', 'contents' => 'write' } &&
+                job.dig('env', 'TOOL_DIGESTS') == '${{ needs.prepare.outputs.digests }}' &&
+                job.dig('env', 'UNSIGNED') == '${{ needs.build.outputs.unsigned }}', 'unprotected release')
+  signing = { 'MINISIGN_KEY' => '${{ secrets.MINISIGN_KEY }}', 'MINISIGN_PASSWORD' => '${{ secrets.MINISIGN_PASSWORD }}' }
+  token = { 'GH_TOKEN' => '${{ github.token }}' }
+  verified = { 'SIGNED' => '${{ steps.verify.outputs.verified }}' }
+  commands = { 'approve' => token, 'sign' => signing, 'verify' => { 'SIGNED' => '${{ steps.sign.outputs.signed }}' },
+               'publish' => token.merge(verified), 'catalogue' => signing.merge(verified) }
+  steps = job.fetch('steps')
+  assert_policy(steps.select { |s| s['uses'] }.all? { |s|
+    s['uses'].start_with?('actions/') && !s.to_s.match?(secret)
+  }, 'unexpected privileged action')
+  runs = steps.select { |s| s['run'] }
+  assert_policy(runs.map { |s| s['run'][/\Anode \.github\/scripts\/release\/run\.mjs ([a-z-]+)(?: >>"\$GITHUB_OUTPUT")?\z/, 1] } == commands.keys &&
+                runs.map { |s| s['env'] } == commands.values, 'release order, signing isolation or receipt binding')
 end
-
-{ 'sign' => %w[approve-sign sign], 'publish' => %w[publish], 'catalogue' => %w[readback catalogue] }.each do |name, commands|
-  runs = jobs[name]['steps'].map { |step| step['run'] }.compact
-  assert_policy(runs.map { |run| run[/\Anode \.github\/scripts\/release\/run\.mjs ([a-z-]+)(?: >>"\$GITHUB_OUTPUT")?\z/, 1] } == commands,
-                'unexpected commands in privileged jobs')
-end
-%w[prepare native build check sign verify publish catalogue].each_cons(2) do |before, after|
+%w[prepare native build check release].each_cons(2) do |before, after|
   assert_policy(Array(jobs[after]['needs']).include?(before), "missing dependency on #{before}")
 end

@@ -1,7 +1,6 @@
 name: Release plugin
 
-# A branch dispatch stops at check. Tags require explicit owner configuration,
-# both protected environments, a pinned publisher and a reviewed main commit.
+# Branch dispatches stop after unsigned checks. Only a protected tag can request release.
 on:
   push:
     tags: ["rusthost-*-v[0-9]*"]
@@ -22,7 +21,6 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
-  APPROVED_RELEASE_SHA: ${{ vars.APPROVED_RELEASE_SHA }}
   OFFICIAL_KEY_SHA256: ${{ vars.OFFICIAL_KEY_SHA256 }}
 
 jobs:
@@ -148,107 +146,47 @@ jobs:
           UNSIGNED: ${{ needs.build.outputs.unsigned }}
         run: node .github/scripts/release/run.mjs check
 
-  sign:
+  release:
+    name: Release ${{ github.ref_name }} at ${{ github.sha }}
     needs: [prepare, build, check]
-    if: &official >-
+    if: >-
       github.repository == 'csd113/RustHost-Plugins' && github.ref_type == 'tag' &&
       github.ref_protected && github.actor == 'csd113' && github.triggering_actor == 'csd113' &&
-      vars.APPROVED_RELEASE_SHA == github.sha && vars.OFFICIAL_KEY_SHA256 != ''
+      vars.OFFICIAL_KEY_SHA256 != ''
     environment: release-signing
-    permissions: &review-read
-      actions: read
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env: *build-inputs
-    outputs:
-      signed: ${{ steps.sign.outputs.signed }}
-    steps:
-      - *checkout
-      - *tools
-      - *unsigned
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: node .github/scripts/release/run.mjs approve-sign
-      - id: sign
-        env: &signing
-          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
-          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
-        run: node .github/scripts/release/run.mjs sign >>"$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: signed-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/signed/
-          if-no-files-found: error
-          retention-days: 7
-
-  verify:
-    name: Verify signatures and show final digests
-    needs: [prepare, build, sign]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env: *build-inputs
-    outputs:
-      verified: ${{ steps.verify.outputs.verified }}
-    steps:
-      - *checkout
-      - *tools
-      - &signed
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: signed-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/signed
-          digest-mismatch: error
-      - id: verify
-        env:
-          SIGNED: ${{ needs.sign.outputs.signed }}
-        run: node .github/scripts/release/run.mjs verify >>"$GITHUB_OUTPUT"
-
-  publish:
-    needs: [prepare, verify]
-    outputs:
-      publication: ${{ steps.publish.outputs.publication }}
-    if: *official
-    environment: release
     permissions:
       actions: read
       contents: write
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env: *build-inputs
     steps:
       - *checkout
       - *tools
-      - *signed
-      - name: Check the draft and verify all published assets for catalogue review
-        id: publish
+      - *unsigned
+      - name: Confirm owner review, protected tag and successful main CI
         env:
           GH_TOKEN: ${{ github.token }}
-          PLAN: ${{ needs.prepare.outputs.plan }}
-          TOOL_DIGESTS: ${{ needs.prepare.outputs.digests }}
-          SIGNED: ${{ needs.verify.outputs.verified }}
-        run: node .github/scripts/release/run.mjs publish >>"$GITHUB_OUTPUT"
-
-  catalogue:
-    needs: [prepare, verify, publish]
-    if: *official
-    environment: release-signing
-    permissions: *review-read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      PLAN: ${{ needs.prepare.outputs.plan }}
-      TOOL_DIGESTS: ${{ needs.prepare.outputs.digests }}
-      SIGNED: ${{ needs.verify.outputs.verified }}
-    steps:
-      - *checkout
-      - *tools
-      - name: Recheck approval and fetch only published releases
+        run: node .github/scripts/release/run.mjs approve
+      - id: sign
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: node .github/scripts/release/run.mjs sign >>"$GITHUB_OUTPUT"
+      - id: verify
+        env:
+          SIGNED: ${{ steps.sign.outputs.signed }}
+        run: node .github/scripts/release/run.mjs verify >>"$GITHUB_OUTPUT"
+      - name: Verify draft, publish and read back all assets
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLICATION: ${{ needs.publish.outputs.publication }}
-        run: node .github/scripts/release/run.mjs readback
+          SIGNED: ${{ steps.verify.outputs.verified }}
+        run: node .github/scripts/release/run.mjs publish
       - name: Sign and verify the next catalogue
-        env: *signing
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+          SIGNED: ${{ steps.verify.outputs.verified }}
         run: node .github/scripts/release/run.mjs catalogue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

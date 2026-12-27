@@ -7,9 +7,9 @@ import {
   renameSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { advance, catalogue, catalogueRows, committed, expectedAssets } from '../release/catalogue.mjs';
+import { advance, catalogue, catalogueRows, checkUpdate, committed, expectedAssets } from '../release/catalogue.mjs';
 import { fingerprint, indexFiles, invoke, publicKey, reader, sha256, temporary, text, toolDigests } from '../release/files.mjs';
-import { approved, publish, published } from '../release/github.mjs';
+import { approved, checkPublishedTags, publish, published } from '../release/github.mjs';
 import { assemble, compareBytes, licensed, native, verify } from '../release/packages.mjs';
 import { program, publisher, releaseNotes, source, tagOf } from '../release/plan.mjs';
 import { sign, unchanged, withSigner } from '../release/sign.mjs';
@@ -220,26 +220,25 @@ function simulate({ plan, signed }, releases, failure = '') {
       releases.set(tag, { release: draft, bytes });
     },
   };
-  const run = () => publish(api, plan, plan.id + '-signed', signed, tools);
+  const dir = plan.id + '-published';
+  const run = folder => publish(api, plan, plan.id + '-signed', signed, tools, folder);
   const previous = committed(tools, plan.key);
-  if (!failure) approved(api, plan, 'sign');
-  if (failure !== 'review') reviews.push(review('release'));
+  if (!failure) approved(api, plan);
+  if (failure === 'review') reviews.pop();
+  if (failure === 'environment') reviews[0] = review('release');
   if (failure === 'rejected') reviews[0].state = 'rejected';
   if (failure === 'actor') reviews[0].user = { ...owner, id: 1 };
   if (failure === 'extra-review') reviews.push(review('release-signing'));
   if (failure) {
-    assert.throws(run, /deployment|CI required|moved|Wrong release|Downloaded bytes|Draft changed/);
+    assert.throws(() => temporary(stage => run(join(stage, 'published'))), /deployment|CI required|moved|Wrong release|Downloaded bytes|Draft changed/);
     assert.equal(publishedDraft, ['interrupted', 'retained'].includes(failure));
     assert.deepEqual(committed(tools, plan.key), previous);
     return;
   }
-  const { publication, review: beforeApproval } = run();
+  const { publication, review: receipt } = run(dir);
   assert.equal(publishedDraft, true);
-  assert.equal(beforeApproval.length, releases.size);
-  assert.throws(() => approved(api, plan, 'catalogue'), /deployment reviews/);
-  reviews.push(review('release-signing'));
-  approved(api, plan, 'catalogue');
-  const dir = plan.id + '-published';
+  assert.equal(receipt.length, releases.size);
+  assert.throws(() => checkPublishedTags([...releases.keys()], previous.rows, 'next'), /previous catalogue/);
   const rows = expectedAssets(plan, previous, signed);
   temporary(stage => {
     draft.draft = true;
@@ -251,12 +250,14 @@ function simulate({ plan, signed }, releases, failure = '') {
       assert.throws(() => published(altered, join(stage, 'retained'), rows, plan, publication), /Downloaded bytes/);
     }
   });
-  assert.deepEqual(published(api, dir, rows, plan, publication), beforeApproval);
+  checkPublishedTags([...releases.keys()], rows, 'next');
   const output = plan.id + '-result';
   catalogue(plan, tools, dir, output, signed, credentials);
   for (const name of indexFiles) copyFileSync(join(output, name), join('catalogue', name));
   const next = committed(tools, plan.key);
-  advance(previous, next);
+  checkUpdate(plan, previous, next);
+  assert.throws(() => checkUpdate({ ...plan, run: '999' }, previous, next), /source or run/);
+  assert.throws(() => checkUpdate({ ...plan, targets: [] }, previous, next), /platforms/);
   assert.equal(next.rows.size, releases.size);
   assert.equal(next.rows.get(file).notes, releaseNotes(plan));
   assert.throws(() => advance(next, next), /serial/);
@@ -280,7 +281,7 @@ temporary(stage => {
     const first = prepare('rusthost-fixture-one');
     packageFailures(first);
     const releases = new Map();
-    for (const failure of ['review', 'extra-review', 'rejected', 'actor', 'tag', 'ci', 'extra', 'bytes', 'race', 'notes']) {
+    for (const failure of ['review', 'environment', 'extra-review', 'rejected', 'actor', 'tag', 'ci', 'extra', 'bytes', 'race', 'notes']) {
       simulate(first, new Map(releases), failure);
     }
     simulate(first, releases);
