@@ -21,11 +21,11 @@ fn worker_budget_matches_the_manifest() -> Result<(), Box<dyn std::error::Error>
     assert_eq!(limit.default, 2);
     let max = u64::try_from(MAX_WORKERS)?;
     for count in [1, limit.default, max] {
-        limit.check(key, count)?;
+        limit.check(key.unit(), count)?;
         assert_eq!(worker_count(count)?, usize::try_from(count)?);
     }
     for count in [0, max + 1, u64::MAX] {
-        assert!(limit.check(key, count).is_err());
+        assert!(limit.check(key.unit(), count).is_err());
         assert!(worker_count(count).is_err());
     }
     Ok(())

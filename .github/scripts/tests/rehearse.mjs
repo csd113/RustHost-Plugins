@@ -8,7 +8,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { advance, catalogue, committed, expectedAssets } from '../release/catalogue.mjs';
-import { fingerprint, indexFiles, invoke, publicKey, reader, temporary, text } from '../release/files.mjs';
+import { fingerprint, indexFiles, invoke, publicKey, reader, sha256, temporary, text } from '../release/files.mjs';
 import { approved, publish, published } from '../release/github.mjs';
 import { assemble, compareBytes, licensed, native, verify } from '../release/packages.mjs';
 import { program, publisher, source, tagOf } from '../release/plan.mjs';
@@ -20,23 +20,63 @@ const read = reader(tools);
 const [pub, secret, other] = process.argv.slice(2);
 const credentials = { key: text(secret, 4096), password: 'synthetic rehearsal' };
 const target = execFileSync('rustc', ['-vV'], { encoding: 'utf8' }).match(/^host: (.+)$/m)[1];
-const manifest = text('rusthost-arti/plugin.toml');
-const { version } = read('toml', manifest);
-const support = source({ id: 'rusthost-arti', version }, read).files;
+// A synthetic package, independent of whichever plugin implementation is present.
+const version = '0.1.0';
+const license = text('LICENSE').replaceAll('\r\n', '\n').trimEnd();
+const manifest = id => `format = 1
+id = "${id}"
+name = "Release rehearsal"
+version = "${version}"
+description = "Synthetic release tooling fixture"
+license = "MIT"
+homepage = "https://github.com/csd113/RustHost-Plugins"
+issues = "https://github.com/csd113/RustHost-Plugins/issues"
+settings = "schemas/settings.json"
+
+[compatibility]
+protocol = [1]
+
+[process]
+executable = "bin/${id}"
+lifecycle = "persistent"
+
+[limits]
+worker_threads = { default = 1, min = 1, max = 2 }
+
+[[operations]]
+id = "${id}.fixture"
+summary = "Synthetic service"
+permission = "Run the synthetic service"
+since = "${version}"
+kind = "service"
+callers = ["operator"]
+status = "schemas/status.json"
+`;
+const schema = { type: 'object', additionalProperties: false, properties: {
+  value: { type: 'integer', minimum: 1, maximum: 2, default: 1, title: 'Fixture', 'x-apply': 'restart' } } };
+const statusSchema = { type: 'object', additionalProperties: false, properties: {
+  phase: { type: 'string', enum: ['ready'], title: 'Phase' } } };
 const inputs = ['Cargo.lock', '.github/scripts/targets.json'];
 
 function prepare(id) {
   const plan = { id, version, targets: [target], key: fingerprint(publicKey).sha256,
     ref: 'refs/tags/' + tagOf({ id, version }), commit: 'a'.repeat(40), run: '123', attempt: '1',
     serial: committed(tools, fingerprint(publicKey).sha256).serial };
-  for (const file of support) {
+  const sdk = read('toml', text('Cargo.lock')).package.find(p => p.name === 'rusthost-package');
+  const revision = sdk.source.split('#')[1];
+  const hash = sha256(license).slice(0, 12);
+  const files = {
+    'plugin.toml': manifest(id), 'README.md': 'Synthetic release tooling fixture.\n',
+    'LICENSE': license + '\n', 'schemas/settings.json': JSON.stringify(schema),
+    'schemas/status.json': JSON.stringify(statusSchema),
+    'licenses/THIRD-PARTY.txt': `Synthetic dependency notice\n\n${sdk.name} | ${sdk.version} | ${revision} | MIT | ${hash}\n\n==== ${hash} ====\n\n${license}\n`,
+  };
+  for (const [file, contents] of Object.entries(files)) {
     mkdirSync(dirname(join(id, file)), { recursive: true });
-    if (file === 'plugin.toml') writeFileSync(join(id, file), manifest.replaceAll('rusthost-arti', id));
-    else copyFileSync(join(root, 'rusthost-arti', file), join(id, file));
+    writeFileSync(join(id, file), contents);
   }
   const binary = resolve('target/release', program(id, target));
   copyFileSync(join(tools, 'release-check'), binary);
-  const sdk = read('toml', text('Cargo.lock')).package.find(p => p.name === 'rusthost-package');
   const events = [
     { reason: 'compiler-artifact', package_id: sdk.source.split('#')[0] + '#' + sdk.name + '@' + sdk.version },
     { reason: 'compiler-artifact', package_id: 'path+file://fixture', manifest_path: resolve(id, 'Cargo.toml'),
@@ -190,12 +230,12 @@ temporary(stage => {
       mkdirSync(dirname(file), { recursive: true });
       copyFileSync(join(root, file), file);
     }
-    const first = prepare('rusthost-arti');
+    const first = prepare('rusthost-fixture-one');
     packageFailures(first);
     const releases = new Map();
     for (const failure of ['review', 'extra', 'bytes', 'race']) simulate(first, releases, failure);
     simulate(first, releases);
-    simulate(prepare('rusthost-fixture'), releases);
+    simulate(prepare('rusthost-fixture-two'), releases);
     appendFileSync('catalogue/catalogue.json', ' ');
     assert.throws(() => committed(tools, first.plan.key), /rejected/);
     unlinkSync('catalogue/catalogue.json.minisig');

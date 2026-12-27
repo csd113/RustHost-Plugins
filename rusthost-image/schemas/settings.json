@@ -1,0 +1,126 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "max_input_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "Input size",
+      "description": "Largest compressed source file.",
+      "default": 67108864,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    },
+    "max_output_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "Output size",
+      "description": "Maximum encoded file size, also subject to the job limit.",
+      "default": 134217728,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    },
+    "max_width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "title": "Width",
+      "description": "Maximum source, tile or output width.",
+      "default": 16384,
+      "x-unit": "pixels",
+      "x-apply": "next-job"
+    },
+    "max_height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "title": "Height",
+      "description": "Maximum source, tile or output height.",
+      "default": 16384,
+      "x-unit": "pixels",
+      "x-apply": "next-job"
+    },
+    "max_source_pixels": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "Source area",
+      "description": "Maximum pixels in the source canvas.",
+      "default": 24000000,
+      "x-unit": "pixels",
+      "x-apply": "next-job"
+    },
+    "max_destination_pixels": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "Output area",
+      "description": "Maximum pixels per converted frame.",
+      "default": 24000000,
+      "x-unit": "pixels",
+      "x-apply": "next-job"
+    },
+    "max_frames": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "title": "Frame count",
+      "description": "Maximum number of GIF frames.",
+      "default": 240,
+      "x-unit": "frames",
+      "x-apply": "next-job"
+    },
+    "max_total_pixels": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "Total work",
+      "description": "Cumulative source canvases, output frames and HEIC tile work.",
+      "default": 128000000,
+      "x-unit": "pixels",
+      "x-apply": "next-job"
+    },
+    "max_duration_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "Animation duration",
+      "description": "Maximum sum of frame delays in one cycle.",
+      "default": 120000,
+      "x-unit": "ms",
+      "x-apply": "next-job"
+    },
+    "max_metadata_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "title": "Metadata budget",
+      "description": "Maximum ancillary data including expanded metadata.",
+      "default": 4194304,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    },
+    "max_heic_tiles": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4096,
+      "title": "HEIC pictures",
+      "description": "Maximum coded pictures including grid tiles and auxiliary alpha.",
+      "default": 256,
+      "x-unit": "pictures",
+      "x-apply": "next-job"
+    },
+    "max_working_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "Working memory",
+      "description": "Admission budget for one job including estimated codec scratch space.",
+      "default": 1073741824,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    },
+    "allow_exif": {
+      "type": "boolean",
+      "title": "Allow EXIF copies",
+      "description": "Permit approved callers of convert-with-exif to retain private metadata.",
+      "default": false,
+      "x-apply": "next-job"
+    }
+  },
+  "required": []
+}

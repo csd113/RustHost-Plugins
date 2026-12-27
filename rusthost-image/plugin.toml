@@ -1,0 +1,116 @@
+format = 1
+id = "rusthost-image"
+name = "Image"
+version = "0.1.0"
+description = "Inspect, transform and convert images and animated GIFs"
+license = "MIT"
+homepage = "https://github.com/csd113/RustHost-Plugins"
+issues = "https://github.com/csd113/RustHost-Plugins/issues"
+settings = "schemas/settings.json"
+
+[compatibility]
+protocol = [1]
+
+[process]
+executable = "bin/rusthost-image"
+lifecycle = "on-demand"
+
+[limits]
+max_concurrent_jobs = { default = 2 }
+worker_threads = { default = 1, min = 1 }
+job_timeout = { default = "2 min" }
+max_job_output = { default = "128 MiB" }
+
+[[operations]]
+id = "rusthost-image.inspect"
+summary = "Identify and validate an image"
+permission = "Read the chosen image and report dimensions, size, transparency and playback details"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator", "plugin"]
+params = "schemas/inspect-params.json"
+result = "schemas/inspect-result.json"
+
+[[operations.inputs]]
+slot = "source"
+media = [
+    "image/jpeg", "image/png", "image/webp", "image/bmp", "image/tiff",
+    "image/heic", "image/heif", "image/gif", "application/octet-stream",
+]
+min = 1
+max = 1
+
+[[operations]]
+id = "rusthost-image.convert"
+summary = "Transform and encode an image without identifying metadata"
+permission = "Read the chosen image and write a converted copy"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator", "plugin"]
+params = "schemas/convert-params.json"
+result = "schemas/convert-result.json"
+
+[[operations.inputs]]
+slot = "source"
+media = [
+    "image/jpeg", "image/png", "image/webp", "image/bmp", "image/tiff",
+    "image/heic", "image/heif", "image/gif", "application/octet-stream",
+]
+min = 1
+max = 1
+
+[[operations.outputs]]
+slot = "image"
+media = ["image/webp", "image/jpeg", "image/png"]
+min = 1
+max = 1
+
+[[operations]]
+id = "rusthost-image.thumbnail"
+summary = "Fit a WebP preview inside a box without enlargement"
+permission = "Read the chosen image and write a WebP thumbnail"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator", "plugin"]
+params = "schemas/thumbnail-params.json"
+result = "schemas/convert-result.json"
+
+[[operations.inputs]]
+slot = "source"
+media = [
+    "image/jpeg", "image/png", "image/webp", "image/bmp", "image/tiff",
+    "image/heic", "image/heif", "image/gif", "application/octet-stream",
+]
+min = 1
+max = 1
+
+[[operations.outputs]]
+slot = "image"
+media = ["image/webp"]
+min = 1
+max = 1
+
+[[operations]]
+id = "rusthost-image.convert-with-exif"
+summary = "Convert a still image while retaining EXIF when enabled by the operator"
+permission = "Read and copy EXIF, including possible GPS, device details and embedded thumbnails, into the converted image"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator"]
+params = "schemas/convert-params.json"
+result = "schemas/convert-result.json"
+
+[[operations.inputs]]
+slot = "source"
+media = [
+    "image/jpeg", "image/png", "image/webp", "image/bmp", "image/tiff",
+    "image/heic", "image/heif", "application/octet-stream",
+]
+min = 1
+max = 1
+
+[[operations.outputs]]
+slot = "image"
+media = ["image/webp", "image/jpeg", "image/png"]
+min = 1
+max = 1

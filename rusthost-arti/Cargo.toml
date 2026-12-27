@@ -24,7 +24,7 @@ check-targets = [
 
 [dependencies]
 # The verified plugin contract of RustHost's engine alpha.
-rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "07abd93f9533331f98aa6acf277aab507c92bbe9", features = ["streams"] }
+rusthost-plugin = { workspace = true, features = ["streams"] }
 
 # All Arti crates move together. SQLite is compiled in, so no system library is needed.
 arti-client   = { version = "0.49.0", default-features = false, features = ["tokio", "rustls", "onion-service-service", "vanguards", "static-sqlite"] }
@@ -49,5 +49,5 @@ tokio-util = "0.7.20"
 rustix = { version = "1.1.7", features = ["fs", "process"] }
 
 [dev-dependencies]
-rusthost-package = { git = "https://github.com/csd113/RustHost", rev = "07abd93f9533331f98aa6acf277aab507c92bbe9", features = ["pack"] }
+rusthost-package = { workspace = true, features = ["pack"] }
 tokio            = { version = "1.54.2", features = ["test-util"] }
