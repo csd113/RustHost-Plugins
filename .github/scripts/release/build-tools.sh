@@ -12,14 +12,23 @@ repository=https://github.com/csd113/RustHost
 # Refuse to mix revisions even if each would build on its own.
 cargo metadata --locked --no-deps --format-version 1 |
   jq -e --arg source "git+$repository?rev=$revision" '
-    [.packages[] | select(.name == "release-check") | .dependencies[]
-     | select(.name == "rusthost-package" and .kind == null) | .source] == [$source]
+    [.packages[].dependencies[] | select(.name == "rusthost-package" or .name == "rusthost-plugin")] as $deps |
+    ([$deps[].name] | unique) == ["rusthost-package", "rusthost-plugin"] and
+    all($deps[]; .source == $source) and
+    any(.packages[]; .name == "release-check" and
+      any(.dependencies[]; .name == "rusthost-package" and .kind == null))
   ' >/dev/null
 cargo build --release --locked -p release-check
 target/release/release-check toml <Cargo.lock |
   jq -e --arg source "git+$repository?rev=$revision#$revision" '
-    any(.package[]; .name == "rusthost-package" and .source == $source)
+    [.package[] | select(.name == "rusthost-package" or .name == "rusthost-plugin")] as $deps |
+    ([$deps[].name] | sort) == ["rusthost-package", "rusthost-plugin"] and
+    all($deps[]; .source == $source)
   ' >/dev/null
+# Cargo installs a Git checkout as a path crate. Include its revision in
+# the build fingerprint even on a local rehearsal reusing target/.
+remap="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/git/checkouts=rusthost-$revision"
+CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS:+$CARGO_ENCODED_RUSTFLAGS$'\x1f'}$remap" \
 CARGO_PROFILE_RELEASE_TRIM_PATHS=object cargo install --locked \
   --git "$repository" --rev "$revision" \
   --root "$RUNNER_TEMP/packer" --target-dir "$PWD/target" \

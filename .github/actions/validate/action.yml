@@ -19,13 +19,7 @@ runs:
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
-      run: |
-        rustup toolchain install --profile minimal --no-self-update
-        host=$(rustc -vV | sed -n 's/^host: //p')
-        if [[ "$host" != "$TARGET" ]]; then
-          echo "::error::Expected $TARGET but this runner is $host"
-          exit 1
-        fi
+      run: .github/scripts/toolchain.sh "$TARGET"
 
     # Only locked source archives. Never restore compiled programs, mutable
     # Git state or runner paths into another build. Release builds pass no key.

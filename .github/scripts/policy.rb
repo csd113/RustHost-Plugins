@@ -16,6 +16,22 @@ validate = read_config('actions/validate/action.yml').fetch('runs').fetch('steps
 readonly = { 'contents' => 'read' }
 secret = /\bsecrets\b/i
 
+# Matrix construction, selector tests and tool preparation all invoke Cargo.
+# Require setup immediately after checkout, including indirect invocations.
+[ci['jobs']['plan'], ci['jobs']['policy'], release['jobs']['prepare']].each do |job|
+  checkout, setup = job.fetch('steps')
+  assert_policy(job['runs-on'] == 'ubuntu-24.04' && checkout['uses']&.start_with?('actions/checkout@') &&
+                setup['run'] == '.github/scripts/toolchain.sh x86_64-unknown-linux-gnu', 'missing pinned host tools')
+end
+assert_policy(validate.first['run'] == '.github/scripts/toolchain.sh "$TARGET"' &&
+              validate.first.dig('env', 'TARGET') == '${{ inputs.target }}', 'missing native toolchain check')
+[ci['jobs']['validate'], release['jobs']['native']].each do |job|
+  checkout, action = job.fetch('steps')
+  assert_policy(job['runs-on'] == '${{ matrix.runner }}' && checkout['uses']&.start_with?('actions/checkout@') &&
+                action['uses'] == './.github/actions/validate' && action.dig('with', 'target') == '${{ matrix.target }}',
+                'unvalidated native runner')
+end
+
 [ci, release].each do |workflow|
   assert_policy(workflow['permissions'] == readonly, 'workflow must start read-only')
   assert_policy(!workflow.to_s.include?('pull_request_target'), 'unsafe trigger')
@@ -67,7 +83,10 @@ assert_policy(['actionlint', 'ruby .github/scripts/policy.rb', 'node --test', 'b
                'RUSTHOST_RELEASE_REHEARSAL=1 cargo test', 'run.mjs ci'].all? { |s| checks.include?(s) },
               'missing release validation')
 assert_policy(validate.map { |s| s['run'] }.compact.join("\n").then { |commands|
-  %w[fmt check clippy test].all? { |name| commands.include?("cargo #{name} ") }
+  commands.include?('cargo fmt -p "$PACKAGE" --check') &&
+    commands.include?('cargo check --locked -p "$PACKAGE" --all-targets') &&
+    commands.include?('cargo clippy --locked -p "$PACKAGE" --all-targets --all-features') &&
+    commands.include?('cargo test --locked -p "$PACKAGE" --all-features')
 }, 'missing plugin validation')
 caches = validate.select { |step| step['uses']&.start_with?('actions/cache@') }
 cache = caches.first
@@ -77,6 +96,11 @@ assert_policy(caches.size == 1 && cache['if'] == "inputs.cache-key != ''" &&
               'cache too broad')
 
 jobs = release.fetch('jobs')
+assert_policy(release['concurrency'] == { 'group' => 'official-plugin-catalogue', 'cancel-in-progress' => false },
+              'publications must be serialized')
+assert_policy(jobs['native']['steps'].any? { |step|
+  step['run']&.include?('cargo build --locked --release -p "$PACKAGE" --message-format=json-render-diagnostics')
+}, 'missing locked native release build')
 assert_policy(jobs.keys.sort == %w[build catalogue check native prepare publish sign verify], 'release job set')
 native = jobs['build']['steps'].find { |s| s.dig('with', 'pattern') }
 assert_policy(jobs['prepare'].dig('outputs', 'single') == '${{ steps.plan.outputs.single }}' && native &&
