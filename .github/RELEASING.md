@@ -1,6 +1,6 @@
 # Official plugin releases
 
-**Publication is disabled.** The checkout has no official key, signed catalogue or plugin release targets. The [release workflow](workflows/release.yml) implements [the approved signing process](https://github.com/csd113/RustHost/blob/ffcd46ec6d23bdeb2786bffed7b944153f77acfc/docs/architecture/application-and-plugin-platform.md#106-official-signing-and-key-management). A developer can still build and install an unsigned local package with RustHost's explicit trust prompt.
+**Publication is disabled.** The checkout has no official key, signed catalogue or plugin release targets. The [release workflow](workflows/release.yml) implements [the approved signing process](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/architecture/application-and-plugin-platform.md#106-official-signing-and-key-management). A developer can still build and install an unsigned local package with RustHost's explicit trust prompt.
 
 ## Before the first publication
 

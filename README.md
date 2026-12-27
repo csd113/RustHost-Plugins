@@ -2,7 +2,7 @@
 
 Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Each is a separate native executable that adds one specialized capability without adding its dependencies to the RustHost core.
 
-> **Status:** [rusthost-arti](rusthost-arti/README.md) works with RustHost's engine alpha. The other plugins are scaffolds that print a "not implemented" message and exit with an error. There are no releases yet.
+> **In development.** Arti, Image and Transcode are available for local testing. The other six plugins are scaffolds. No official package or signed catalogue has been published.
 
 ## Plugins
 
@@ -11,9 +11,9 @@ Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). E
 | [rusthost-acme](rusthost-acme/README.md) | Automatic TLS certificate issuance and renewal | [#1](https://github.com/csd113/RustHost-Plugins/issues/1) | Not implemented |
 | [rusthost-backup](rusthost-backup/README.md) | Backup, verification and restore | [#2](https://github.com/csd113/RustHost-Plugins/issues/2) | Not implemented |
 | [rusthost-dashboard](rusthost-dashboard/README.md) | Native desktop dashboard | [#3](https://github.com/csd113/RustHost-Plugins/issues/3) | Not implemented |
-| [rusthost-transcode](rusthost-transcode/README.md) | Video and audio transcoding with an embedded media pipeline | [#4](https://github.com/csd113/RustHost-Plugins/issues/4) | Not implemented |
+| [rusthost-transcode](rusthost-transcode/README.md) | Local video and audio conversion, inspection and waveforms with OxideAV | [#4](https://github.com/csd113/RustHost-Plugins/issues/4) | Implemented, not released |
 | [rusthost-security](rusthost-security/README.md) | CAPTCHA and advanced authentication | [#5](https://github.com/csd113/RustHost-Plugins/issues/5) | Not implemented |
-| [rusthost-image](rusthost-image/README.md) | Pure-Rust still-image processing and WebP | [#6](https://github.com/csd113/RustHost-Plugins/issues/6) | Not implemented |
+| [rusthost-image](rusthost-image/README.md) | Pure-Rust still-image processing and WebP | [#6](https://github.com/csd113/RustHost-Plugins/issues/6) | Implemented, not released |
 | [rusthost-email](rusthost-email/README.md) | SMTP and transactional email | [#7](https://github.com/csd113/RustHost-Plugins/issues/7) | Not implemented |
 | [rusthost-rustwave](rusthost-rustwave/README.md) | RustWave audio/AFSK and Bluetooth mesh integration | [#8](https://github.com/csd113/RustHost-Plugins/issues/8) | Not implemented |
 | [rusthost-arti](rusthost-arti/README.md) | Tor onion-service hosting via Arti | [#9](https://github.com/csd113/RustHost-Plugins/issues/9) | Implemented, not released |
@@ -22,9 +22,9 @@ Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). E
 
 Static hosting, HTTP/HTTPS serving, SQLite, the standard application runtime and basic authentication are part of RustHost core. They work without any plugin, and plugins do not duplicate them.
 
-[Arti](rusthost-arti/README.md) is the first reference plugin. It provides Tor hosting outside core as a first-class, [opt-in installation](https://github.com/csd113/RustHost/issues/68). [Image](rusthost-image/README.md) follows second and [Transcode](rusthost-transcode/README.md) third. The Transcode plan calls for embedded OxideAV subject to validation, with FFmpeg only as a development reference.
+[Arti](rusthost-arti/README.md) provides [opt-in Tor hosting](https://github.com/csd113/RustHost/issues/68). [Image](rusthost-image/README.md) uses pure-Rust codecs. [Transcode](rusthost-transcode/README.md) embeds OxideAV. FFmpeg and ffprobe are development references only.
 
-Plugins use the shared, versioned plugin protocol and SDK from [csd113/RustHost#62](https://github.com/csd113/RustHost/issues/62). This repository defines no protocol, manifest format or API of its own.
+The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/architecture/application-and-plugin-platform.md). All three implementations use package format 1 and protocol 1.
 
 ## Independent plugins
 

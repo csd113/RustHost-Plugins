@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "bins"
+  ],
+  "properties": {
+    "track": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "bins": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8192
+    }
+  }
+}
