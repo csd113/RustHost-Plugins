@@ -87,10 +87,9 @@ export function expectedAssets(plan, previous, signed) {
   return rows;
 }
 
-// Each input was read back from a published release. Recheck the approved
-// publisher and its exact downloaded bytes before the key is materialized.
-export function catalogue(plan, tools, dir, out, signed, credentials) {
-  const previous = committed(tools, plan.key);
+// Both the publication receipt and the independent signing job must check
+// every retained package against the signed baseline and the full key.
+export function verifyPublished(plan, tools, dir, signed, previous) {
   same(previous.serial, plan.serial, 'Catalogue changed after approval');
   const expected = expectedAssets(plan, previous, signed);
   exact(dir, expected.keys());
@@ -117,6 +116,13 @@ export function catalogue(plan, tools, dir, out, signed, credentials) {
     if (previous.rows.has(file)) same(row, { ...row, ...metadata }, 'Previous manifest differs from catalogue');
     expected.set(file, { ...row, ...metadata });
   }
+  return { expected, descriptions, notes };
+}
+
+export function catalogue(plan, tools, dir, out, signed, credentials) {
+  const previous = committed(tools, plan.key);
+  const { expected, descriptions, notes } = verifyPublished(plan, tools, dir, signed, previous);
+  const read = reader(tools);
   const source = [`url = "${downloadUrl}"`, '[publisher]', `name = "${publisher.name}"`,
     `homepage = "${publisher.homepage}"`, '[notes]',
     ...[...notes].map(([key, note]) => `${JSON.stringify(key)} = ${JSON.stringify(note)}`), ''];

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repository, requireThat } from '../metadata.mjs';
+import { committed, expectedAssets, verifyPublished } from './catalogue.mjs';
 import { exact, fingerprint, same, temporary } from './files.mjs';
 import { compareBytes } from './packages.mjs';
 import { publisher, releaseNotes, tagOf } from './plan.mjs';
@@ -129,8 +130,11 @@ function download(api, dir, ids, expected) {
   }
 }
 
-export function publish(api, plan, dir, signed) {
+export function publish(api, plan, dir, signed, tools) {
   approved(api, plan, 'publish');
+  const previous = committed(tools, plan.key);
+  same(previous.serial, plan.serial, 'Stale catalogue');
+  const rows = expectedAssets(plan, previous, signed);
   compareBytes(plan, dir, signed);
   const expected = new Map(signed.records.map(row => [row.file, row]));
   const id = api.draft(plan, signed.records.map(row => join(dir, row.file)));
@@ -141,24 +145,29 @@ export function publish(api, plan, dir, signed) {
     return assets(release, expected, plan, releaseNotes(plan), draft);
   };
   const uploaded = fetch(true);
-  const readback = () => temporary(stage => {
+  temporary(stage => {
     download(api, stage, uploaded, expected);
     compareBytes(plan, stage, signed);
   });
-  readback();
   currentRef(api, plan);
   same(fetch(true), uploaded, 'Draft changed after readback');
   api.publish(id);
   same(fetch(false), uploaded, 'Published asset set differs from draft');
-  readback();
-  currentRef(api, plan);
-  return { id, assets: Object.fromEntries(uploaded) };
+  const publication = { id, assets: Object.fromEntries(uploaded) };
+  // GitHub asks for an environment review before the next job starts.
+  // Complete the entire readback here so its evidence is available then.
+  return temporary(stage => {
+    const folder = join(stage, 'published');
+    const review = published(api, folder, rows, plan, publication);
+    verifyPublished(plan, tools, folder, signed, previous);
+    return { publication, review };
+  });
 }
 
-// The catalogue job has read access only. Re-fetch new and retained releases
-// by repository and asset ID. A missing release stops catalogue creation.
+// Fetch by repository and asset ID both before and after the last approval.
 export function published(api, dir, rows, plan, publication) {
   const releases = new Map();
+  const review = [];
   for (const [name, item] of rows) {
     const tag = tagOf(item);
     if (!releases.has(tag)) releases.set(tag, new Map());
@@ -175,7 +184,12 @@ export function published(api, dir, rows, plan, publication) {
       same({ id: release.id, assets: Object.fromEntries(ids) }, publication, 'Published release identity changed');
     }
     download(api, dir, ids, expected);
+    for (const [name, asset] of ids) {
+      const { size, sha256 } = expected.get(name);
+      review.push(`${name}  release ${release.id}  asset ${asset}  ${size} bytes  SHA-256 ${sha256}`);
+    }
   }
   exact(dir, rows.keys());
   currentRef(api, plan);
+  return review.sort();
 }

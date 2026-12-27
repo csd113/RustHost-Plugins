@@ -207,6 +207,7 @@ function simulate({ plan, signed }, releases, failure = '') {
       return id;
     },
     asset(number) {
+      if (failure === 'retained' && number !== id) return Buffer.alloc(bytes.length);
       if (failure === 'bytes' || (failure === 'interrupted' && publishedDraft)) return Buffer.alloc(bytes.length);
       if (failure === 'race') draft.assets[0].id++;
       return number === id ? bytes : [...releases.values()].find(r => r.release.id === number).bytes;
@@ -219,7 +220,7 @@ function simulate({ plan, signed }, releases, failure = '') {
       releases.set(tag, { release: draft, bytes });
     },
   };
-  const run = () => publish(api, plan, plan.id + '-signed', signed);
+  const run = () => publish(api, plan, plan.id + '-signed', signed, tools);
   const previous = committed(tools, plan.key);
   if (!failure) approved(api, plan, 'sign');
   if (failure !== 'review') reviews.push(review('release'));
@@ -228,12 +229,13 @@ function simulate({ plan, signed }, releases, failure = '') {
   if (failure === 'extra-review') reviews.push(review('release-signing'));
   if (failure) {
     assert.throws(run, /deployment|CI required|moved|Wrong release|Downloaded bytes|Draft changed/);
-    assert.equal(publishedDraft, failure === 'interrupted');
+    assert.equal(publishedDraft, ['interrupted', 'retained'].includes(failure));
     assert.deepEqual(committed(tools, plan.key), previous);
     return;
   }
-  const publication = run();
+  const { publication, review: beforeApproval } = run();
   assert.equal(publishedDraft, true);
+  assert.equal(beforeApproval.length, releases.size);
   assert.throws(() => approved(api, plan, 'catalogue'), /deployment reviews/);
   reviews.push(review('release-signing'));
   approved(api, plan, 'catalogue');
@@ -244,8 +246,12 @@ function simulate({ plan, signed }, releases, failure = '') {
     assert.throws(() => published(api, join(stage, 'draft'), rows, plan, publication), /Wrong release/);
     draft.draft = false;
     assert.throws(() => published(api, join(stage, 'other'), rows, plan, { ...publication, id: 99 }), /identity/);
+    if (previous.rows.size) {
+      const altered = { ...api, asset: number => number === id ? bytes : Buffer.from('altered retained asset') };
+      assert.throws(() => published(altered, join(stage, 'retained'), rows, plan, publication), /Downloaded bytes/);
+    }
   });
-  published(api, dir, rows, plan, publication);
+  assert.deepEqual(published(api, dir, rows, plan, publication), beforeApproval);
   const output = plan.id + '-result';
   catalogue(plan, tools, dir, output, signed, credentials);
   for (const name of indexFiles) copyFileSync(join(output, name), join('catalogue', name));
@@ -280,6 +286,7 @@ temporary(stage => {
     simulate(first, releases);
     const second = prepare('rusthost-fixture-two');
     simulate(second, new Map(releases), 'interrupted');
+    simulate(second, new Map(releases), 'retained');
     simulate(second, releases);
     const data = read('catalogue', 'catalogue', publicKey);
     const release = data.plugins[0].releases[0];

@@ -13,13 +13,15 @@ const hash = data => createHash('sha256').update(data).digest('hex');
 
 // A parse failure only disables selection and caching. Cargo still has to
 // accept the exact lockfile in every selected --locked build.
-export function lockGraph(input, members) {
+export function lockGraph(input, members, { historical = false } = {}) {
   try {
     const graph = JSON.parse(execFileSync('jq', ['-Rsec', '-f', '.github/scripts/lockfile.jq'],
       { input, maxBuffer, stdio: ['pipe', 'pipe', 'pipe'] }));
     if (Object.keys(graph).length !== members.size + 1 || !graph['release-check']) return null;
     for (const { name, version } of members.values()) {
-      if (!graph[name]?.some(([id, v, source]) => id === name && v === version && !source)) return null;
+      // A previous version is itself a change in the dependency closure.
+      // Only the current lock must agree with the checked-out Cargo.toml.
+      if (!graph[name]?.some(([id, v, source]) => id === name && !source && (historical || v === version))) return null;
     }
     return graph;
   } catch {
@@ -78,7 +80,7 @@ export function matrix(args) {
     const files = changes(base);
     if (files.includes('Cargo.lock')) {
       try {
-        previous = lockGraph(git('show', `${base}:Cargo.lock`), members);
+        previous = lockGraph(git('show', `${base}:Cargo.lock`), members, { historical: true });
       } catch {
         previous = null;
       }

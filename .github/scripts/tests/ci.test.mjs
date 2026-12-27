@@ -77,6 +77,12 @@ test('dependency edge changes matter even if the reachable versions are identica
   for (const id of consumers) {
     assert.deepEqual(select(members, [`${id}/catalogue.toml`], graph, graph), [id]);
   }
+  const header = `name = "${reference.name}"\nversion = "${reference.version}"`;
+  const earlier = lock.replace(header, header.slice(0, -1) + '-fixture"');
+  assert.equal(lockGraph(earlier, members), null);
+  const previous = lockGraph(earlier, members, { historical: true });
+  assert.ok(previous);
+  assert.deepEqual(select(members, ['Cargo.lock', `${reference.name}/Cargo.toml`], graph, previous), [reference.name]);
 
   // Add a direct edge to a dependency already reachable through the SDK.
   // Only the reference plugin's root record changes, not the node set.

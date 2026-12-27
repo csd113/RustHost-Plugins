@@ -214,15 +214,17 @@ jobs:
       actions: read
       contents: write
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - *checkout
+      - *tools
       - *signed
-      - name: Check the draft and published bytes by asset ID
+      - name: Check the draft and verify all published assets for catalogue review
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           PLAN: ${{ needs.prepare.outputs.plan }}
+          TOOL_DIGESTS: ${{ needs.prepare.outputs.digests }}
           SIGNED: ${{ needs.verify.outputs.verified }}
         run: node .github/scripts/release/run.mjs publish >>"$GITHUB_OUTPUT"
 

@@ -103,6 +103,8 @@ assert_policy(jobs['native']['steps'].any? { |step|
 }, 'missing locked native release build')
 assert_policy(jobs.keys.sort == %w[build catalogue check native prepare publish sign verify], 'release job set')
 assert_policy(jobs['publish'].dig('outputs', 'publication') == '${{ steps.publish.outputs.publication }}' &&
+              jobs['publish']['steps'].any? { |s| s['id'] == 'publish' &&
+                s.dig('env', 'TOOL_DIGESTS') == '${{ needs.prepare.outputs.digests }}' } &&
               jobs['catalogue']['steps'].any? { |s| s.dig('env', 'PUBLICATION') == '${{ needs.publish.outputs.publication }}' },
               'unbound published release identity')
 native = jobs['build']['steps'].find { |s| s.dig('with', 'pattern') }

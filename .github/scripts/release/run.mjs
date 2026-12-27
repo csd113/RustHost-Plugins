@@ -3,7 +3,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pluginId, requireThat, runners, version } from '../metadata.mjs';
 import { advance, catalogue, committed, expectedAssets } from './catalogue.mjs';
-import { indexFiles, reader, same, temporary, toolDigests } from './files.mjs';
+import { indexFiles, reader, same, sha256, temporary, toolDigests } from './files.mjs';
 import { approved, github, publish, published } from './github.mjs';
 import { assemble, native, nativeDir, verify } from './packages.mjs';
 import { bind, checkedNotes, checkSources, makePlan, tagOf } from './plan.mjs';
@@ -96,7 +96,6 @@ function run(command) {
   const plan = boundPlan();
   if (command === 'native') return native(plan, env.TARGET, path('build.jsonl'), path('native'));
   if (command === 'approve-sign') return approved(github(token), plan, 'sign');
-  if (command === 'publish') return output('publication', publish(github(token), plan, path('signed'), data('SIGNED')));
 
   const tools = path('tools');
   const expected = data('TOOL_DIGESTS');
@@ -122,12 +121,20 @@ function run(command) {
     summary(plan, signed);
     return output('verified', signed);
   }
+  if (command === 'publish') {
+    const { publication, review } = publish(github(token), plan, path('signed'), signed, tools);
+    appendFileSync(env.GITHUB_STEP_SUMMARY, `### Verified assets for catalogue serial ${plan.serial + 1}\n\n` +
+      review.map(line => '    ' + line).join('\n') + '\n');
+    return output('publication', { ...publication, readback: sha256(JSON.stringify(review)) });
+  }
   if (command === 'readback') {
     const api = github(token);
     approved(api, plan, 'catalogue');
     const previous = committed(tools, plan.key);
     same(previous.serial, plan.serial, 'Stale catalogue');
-    return published(api, path('published'), expectedAssets(plan, previous, signed), plan, data('PUBLICATION'));
+    const { readback, ...publication } = data('PUBLICATION');
+    const review = published(api, path('published'), expectedAssets(plan, previous, signed), plan, publication);
+    return same(sha256(JSON.stringify(review)), readback, 'Published assets changed after review');
   }
   if (command === 'catalogue') {
     return catalogue(plan, tools, path('published'), path('catalogue'), signed, credentials);
