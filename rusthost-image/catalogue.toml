@@ -1,0 +1,2 @@
+[notes]
+"rusthost-image 0.1.0" = "Inspect, resize and convert local images using pure Rust codecs. The default conversion writes lossless WebP and strips identifying metadata. Still images also support JPEG and PNG output, and animated GIFs can be converted to animated WebP."

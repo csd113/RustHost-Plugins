@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { repository, requireThat } from '../metadata.mjs';
 import { exact, fingerprint, same, temporary } from './files.mjs';
 import { compareBytes } from './packages.mjs';
-import { publisher, tagOf } from './plan.mjs';
+import { publisher, releaseNotes, tagOf } from './plan.mjs';
+
+const numericId = value => Number.isSafeInteger(value) && value > 0;
 
 export function github(token) {
   requireThat(token, 'Missing GitHub job token');
@@ -28,8 +30,12 @@ export function github(token) {
     asset: (id, size) => gh([...api(`releases/assets/${id}`), '-H', 'Accept: application/octet-stream'], size + 1),
     draft(plan, paths) {
       const tag = tagOf(plan);
+      // Include drafts visible to this writer. Never resume an interrupted
+      // upload implicitly. Selection and downloads always use exact tags.
+      const existing = gh([...api('releases?per_page=100'), '--paginate', '--jq', '.[].tag_name']);
+      requireThat(!existing.toString().split('\n').includes(tag), 'Resolve the existing draft or release first');
       gh(['release', 'create', tag, '--draft', '--verify-tag', '--latest=false', '--target', plan.commit,
-        '--title', `${plan.id} ${plan.version}`, '--notes', `See ${publisher.homepage}/blob/${tag}/${plan.id}/README.md`,
+        '--title', `${plan.id} ${plan.version}`, '--notes', releaseNotes(plan),
         ...(plan.version.includes('-') ? ['--prerelease'] : []), '--', ...paths]);
       return JSON.parse(gh(['release', 'view', tag, '--json', 'databaseId'])).databaseId;
     },
@@ -48,30 +54,59 @@ function currentRef(api, plan) {
     requireThat(/^[a-f0-9]{40}$/.test(object.sha), 'Invalid annotated tag');
     object = api.get(`git/tags/${object.sha}`).object;
   }
-  requireThat(object.type === 'commit' && object.sha === plan.commit &&
-    api.get('git/ref/heads/main').object.sha === plan.commit, 'Release tag or default branch moved');
+  const main = api.get('git/ref/heads/main');
+  requireThat(object.type === 'commit' && object.sha === plan.commit && main.ref === 'refs/heads/main' &&
+    main.object.type === 'commit' && main.object.sha === plan.commit, 'Release tag or default branch moved');
+}
+
+// A PR result or a manually selected package cannot authorize a tag. Check
+// the actual push workflow and its latest attempt on the exact main commit.
+function requiredCI(api, plan) {
+  const runs = api.get(`actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=${plan.commit}&per_page=2`);
+  const [run] = runs.workflow_runs;
+  const successful = item => item.head_sha === plan.commit && item.status === 'completed' && item.conclusion === 'success';
+  requireThat(runs.total_count === 1 && runs.workflow_runs.length === 1 && numericId(run.id) &&
+    numericId(run.run_attempt) && run.path === '.github/workflows/ci.yml' && run.event === 'push' &&
+    run.head_branch === 'main' && successful(run), 'Missing successful CI push on the approved commit');
+  const result = api.get(`actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`);
+  const required = result.jobs.filter(job => job.name === 'CI required');
+  requireThat(result.total_count === result.jobs.length && required.length === 1 &&
+    required[0].run_id === run.id && required[0].run_attempt === run.run_attempt && successful(required[0]),
+    'Missing successful CI required job');
 }
 
 // A named environment alone is not proof of protection. Check the recorded
 // owner review before the secret-bearing steps and before creating a draft.
 export function approved(api, plan, job) {
-  requireThat(plan.key && plan.ref === `refs/tags/${tagOf(plan)}` &&
-    ['sign', 'publish', 'catalogue'].includes(job), 'Not an official tag job');
+  const stages = ['sign', 'publish', 'catalogue'];
+  requireThat(plan.key && plan.ref === `refs/tags/${tagOf(plan)}` && plan.attempt === '1' &&
+    stages.includes(job), 'Not an official first-attempt tag job');
   currentRef(api, plan);
+  requiredCI(api, plan);
   const reviews = api.get(`actions/runs/${plan.run}/approvals`);
-  const environment = job === 'publish' ? 'release' : 'release-signing';
-  const relevant = reviews.filter(r => r.environments.some(e => e.name === environment));
-  requireThat(relevant.length >= (job === 'catalogue' ? 2 : 1) &&
-    relevant.every(r => r.state === 'approved' && r.user.login === 'csd113'),
-    'Missing explicit owner approval for this deployment');
+  // History is run-scoped, with no attempt or job ID and no ordering
+  // guarantee. Each sequential job must see exactly one additional review.
+  const expected = stages.slice(0, stages.indexOf(job) + 1).map(s => s === 'publish' ? 'release' : 'release-signing');
+  const ids = new Map();
+  const names = reviews.map(review => {
+    requireThat(review.state === 'approved' && review.user.login === 'csd113' && review.user.id === 1637164 &&
+      review.environments.length === 1, 'Missing explicit owner approval for this deployment');
+    const { id, name } = review.environments[0];
+    requireThat(numericId(id) && (!ids.has(name) || ids.get(name) === id), 'Deployment environment changed');
+    ids.set(name, id);
+    return name;
+  });
+  same(names.sort(), expected.sort(), 'Missing or ambiguous deployment reviews');
+  same(new Set(ids.values()).size, ids.size, 'Ambiguous deployment environments');
 }
 
-const numericId = value => Number.isSafeInteger(value) && value > 0;
-
-function assets(release, expected, tag, draft) {
+function assets(release, expected, item, notes, draft) {
+  const tag = tagOf(item);
   requireThat(numericId(release.id) && release.draft === draft && release.tag_name === tag &&
+    release.name === `${item.id} ${item.version}` && release.body?.replaceAll('\r\n', '\n') === notes &&
+    release.prerelease === item.version.includes('-') &&
     (draft || release.published_at) && release.assets.length === expected.size,
-    'Wrong release, status or asset count');
+    'Wrong release, notes, status or asset count');
   const ids = new Map();
   for (const asset of release.assets) {
     const row = expected.get(asset.name);
@@ -81,6 +116,7 @@ function assets(release, expected, tag, draft) {
       'Unexpected, incomplete or changed release asset');
     ids.set(asset.name, asset.id);
   }
+  same(new Set(ids.values()).size, ids.size, 'Duplicate release asset ID');
   return ids;
 }
 
@@ -97,28 +133,31 @@ export function publish(api, plan, dir, signed) {
   approved(api, plan, 'publish');
   compareBytes(plan, dir, signed);
   const expected = new Map(signed.records.map(row => [row.file, row]));
-  const tag = tagOf(plan);
   const id = api.draft(plan, signed.records.map(row => join(dir, row.file)));
   requireThat(numericId(id), 'No draft release ID');
   const fetch = draft => {
     const release = api.get(`releases/${id}`);
     same(release.id, id, 'Wrong release ID');
-    return assets(release, expected, tag, draft);
+    return assets(release, expected, plan, releaseNotes(plan), draft);
   };
   const uploaded = fetch(true);
-  temporary(stage => {
+  const readback = () => temporary(stage => {
     download(api, stage, uploaded, expected);
     compareBytes(plan, stage, signed);
   });
+  readback();
   currentRef(api, plan);
   same(fetch(true), uploaded, 'Draft changed after readback');
   api.publish(id);
   same(fetch(false), uploaded, 'Published asset set differs from draft');
+  readback();
+  currentRef(api, plan);
+  return { id, assets: Object.fromEntries(uploaded) };
 }
 
 // The catalogue job has read access only. Re-fetch new and retained releases
 // by repository and asset ID. A missing release stops catalogue creation.
-export function published(api, dir, rows) {
+export function published(api, dir, rows, plan, publication) {
   const releases = new Map();
   for (const [name, item] of rows) {
     const tag = tagOf(item);
@@ -126,9 +165,17 @@ export function published(api, dir, rows) {
     releases.get(tag).set(name, item);
   }
   mkdirSync(dir);
+  requireThat(releases.has(tagOf(plan)), 'Missing new release');
   for (const [tag, expected] of releases) {
     const release = api.get(`releases/tags/${tag}`);
-    download(api, dir, assets(release, expected, tag, false), expected);
+    const item = expected.values().next().value;
+    const current = tag === tagOf(plan);
+    const ids = assets(release, expected, item, current ? releaseNotes(plan) : item.notes, false);
+    if (current) {
+      same({ id: release.id, assets: Object.fromEntries(ids) }, publication, 'Published release identity changed');
+    }
+    download(api, dir, ids, expected);
   }
   exact(dir, rows.keys());
+  currentRef(api, plan);
 }

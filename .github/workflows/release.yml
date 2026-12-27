@@ -206,6 +206,8 @@ jobs:
 
   publish:
     needs: [prepare, verify]
+    outputs:
+      publication: ${{ steps.publish.outputs.publication }}
     if: *official
     environment: release
     permissions:
@@ -216,12 +218,13 @@ jobs:
     steps:
       - *checkout
       - *signed
-      - name: Upload draft, download and compare before publication
+      - name: Check the draft and published bytes by asset ID
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           PLAN: ${{ needs.prepare.outputs.plan }}
           SIGNED: ${{ needs.verify.outputs.verified }}
-        run: node .github/scripts/release/run.mjs publish
+        run: node .github/scripts/release/run.mjs publish >>"$GITHUB_OUTPUT"
 
   catalogue:
     needs: [prepare, verify, publish]
@@ -240,6 +243,7 @@ jobs:
       - name: Recheck approval and fetch only published releases
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLICATION: ${{ needs.publish.outputs.publication }}
         run: node .github/scripts/release/run.mjs readback
       - name: Sign and verify the next catalogue
         env: *signing

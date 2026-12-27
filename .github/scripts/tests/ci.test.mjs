@@ -25,6 +25,7 @@ test('release-only and documentation changes still have an independent required 
   assert.deepEqual(select(members, ['rusthost-acme/LICENSE.rs'], graph, graph), ['rusthost-acme']);
   assert.deepEqual(select(members, ['rusthost-acme/src/a\nb.rs'], graph, graph), ['rusthost-acme']);
   assert.deepEqual(select(members, ['.github/scripts/targets.json'], graph, graph), all);
+  assert.deepEqual(select(members, ['.github/scripts/toolchain.sh'], graph, graph), all);
   assert.deepEqual(select(members, [`${reference.name}/README.md`, `${reference.name}/src/main.rs`], graph, graph), [reference.name]);
 
   // Exercise the real aggregator for the two allowed cases and partial,
@@ -67,6 +68,16 @@ test('unknown, duplicate, ambiguous and unresolved lock data cannot narrow the m
 });
 
 test('dependency edge changes matter even if the reachable versions are identical', () => {
+  // A changed SDK affects every consumer and leaves independent scaffolds alone.
+  const consumers = all.filter(id => graph[id].some(row => row[0] === 'rusthost-plugin'));
+  const changedPin = lockGraph(lock.replaceAll(/RustHost\?rev=[a-f0-9]{40}#[a-f0-9]{40}/g,
+    `RustHost?rev=${'a'.repeat(40)}#${'a'.repeat(40)}`), members);
+  assert.ok(changedPin);
+  assert.deepEqual(select(members, ['Cargo.lock'], graph, changedPin), consumers);
+  for (const id of consumers) {
+    assert.deepEqual(select(members, [`${id}/catalogue.toml`], graph, graph), [id]);
+  }
+
   // Add a direct edge to a dependency already reachable through the SDK.
   // Only the reference plugin's root record changes, not the node set.
   const root = graph[reference.name].find(row => row[0] === reference.name && !row[2]);
@@ -126,14 +137,15 @@ test('target refusal and protected tag, version, commit and owner gates', () => 
   const sha = 'a'.repeat(40);
   const env = { PACKAGE: reference.name, GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: tag, GITHUB_SHA: sha,
     GITHUB_REF: 'refs/tags/' + tag, GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', GITHUB_EVENT_NAME: 'push',
-    GITHUB_ACTOR: 'csd113', GITHUB_TRIGGERING_ACTOR: 'csd113', GITHUB_REF_PROTECTED: 'true',
+    GITHUB_ACTOR: 'csd113', GITHUB_ACTOR_ID: '1637164', GITHUB_REPOSITORY_ID: '1509511041',
+    GITHUB_TRIGGERING_ACTOR: 'csd113', GITHUB_REF_PROTECTED: 'true',
     GITHUB_REPOSITORY: 'csd113/RustHost-Plugins', APPROVED_RELEASE_SHA: sha, OFFICIAL_KEY_SHA256: 'b'.repeat(64) };
   const plan = e => bind(e, release(e, present), sha);
   assert.deepEqual(plan(env).targets, [reference.checks[0]]);
   for (const fields of [{ GITHUB_REF_NAME: tag + '0' }, { PACKAGE: 'rusthost-not-a-member' }, { GITHUB_SHA: 'b'.repeat(40) },
     { GITHUB_REF_PROTECTED: 'false' }, { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_TRIGGERING_ACTOR: 'other' },
     { APPROVED_RELEASE_SHA: '' }, { OFFICIAL_KEY_SHA256: '' }, { GITHUB_REPOSITORY: 'other/repo' },
-    { GITHUB_RUN_ATTEMPT: '2' }]) {
+    { GITHUB_RUN_ATTEMPT: '2' }, { GITHUB_ACTOR_ID: '1' }, { GITHUB_REPOSITORY_ID: '1' }]) {
     assert.throws(() => plan({ ...env, ...fields }));
   }
   const retry = plan({ ...env, GITHUB_REF_TYPE: 'branch', GITHUB_REF_NAME: 'test',

@@ -11,6 +11,28 @@ export const filename = (release, target) => `${release.id}-${release.version}-$
 export const downloadUrl = `https://github.com/${repository}/releases/download/<id>-v<version>/<file>`;
 export const publisher = { name: 'RustHost', homepage: `https://github.com/${repository}` };
 
+export function checkedNotes(notes) {
+  requireThat(typeof notes === 'string' && notes.trim() && !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(notes),
+    'Expected release notes on one line');
+  return notes;
+}
+
+export function notesFor({ id, version }, read) {
+  directory(id);
+  const file = join(id, 'catalogue.toml');
+  fingerprint(file, true);
+  const input = read('toml', text(file, 64 << 10));
+  const key = `${id} ${version}`;
+  const notes = checkedNotes(input.notes?.[key]);
+  same(input, { notes: { [key]: notes } }, 'Expected only the current plugin release notes');
+  return notes;
+}
+
+export function releaseNotes(plan) {
+  return [checkedNotes(plan.notes), `Tag ${tagOf(plan)}`, `Source ${publisher.homepage}/commit/${plan.commit}`,
+    `Build ${publisher.homepage}/actions/runs/${plan.run}/attempts/${plan.attempt}`].join('\n\n');
+}
+
 export function select(env, members) {
   let id = env.PACKAGE;
   const tagged = env.GITHUB_REF_TYPE === 'tag';
@@ -39,10 +61,11 @@ export function bind(env, pkg, head) {
     // The approvals endpoint is keyed by run ID. A rerun reuses that ID
     // and cannot prove which attempt the owner reviewed.
     requireThat(attempt === '1', 'Start a new dispatch on the approved tag for fresh reviews');
-    requireThat(env.GITHUB_REPOSITORY === repository && env.GITHUB_REF_PROTECTED === 'true' &&
+    requireThat(env.GITHUB_REPOSITORY === repository && env.GITHUB_REPOSITORY_ID === '1509511041' &&
+      env.GITHUB_REF_PROTECTED === 'true' && env.GITHUB_ACTOR_ID === '1637164' &&
       ['push', 'workflow_dispatch'].includes(event) &&
       env.GITHUB_ACTOR === 'csd113' && env.GITHUB_TRIGGERING_ACTOR === 'csd113' &&
-      ref === `refs/tags/${tagOf({ id: pkg.name, version: pkg.version })}` &&
+      name === tagOf({ id: pkg.name, version: pkg.version }) && ref === `refs/tags/${name}` &&
       env.APPROVED_RELEASE_SHA === commit && /^[a-f0-9]{64}$/.test(env.OFFICIAL_KEY_SHA256),
       'Official release requires owner approval, pinned key and protected repository tag');
   } else {
@@ -55,12 +78,14 @@ export function bind(env, pkg, head) {
 
 export function source(plan, read) {
   const root = plan.id;
-  directory(root);
+  same(plan.notes, notesFor(plan, read), 'Release notes changed');
   const manifestPath = join(root, 'plugin.toml');
   const manifest = read('toml', text(manifestPath));
-  requireThat(manifest.id === root && manifest.version === plan.version && !('target' in manifest.compatibility) &&
+  requireThat(manifest.format === 1 && manifest.id === root && manifest.version === plan.version &&
+    !('target' in manifest.compatibility) && manifest.operations?.length &&
     manifest.process.executable === `bin/${root}` && !manifest.process.helpers?.length,
     'Unexpected source manifest, executable or platform');
+  same(manifest.compatibility.protocol, [1], 'Unexpected plugin protocol');
   const schemas = [...new Set(read('schemas', manifestPath))];
   requireThat(schemas.every(s => /^schemas\/[A-Za-z0-9_-]+\.json$/.test(s)), 'Unsupported schema path');
   // Only the files declared by this packaging contract enter the fresh
@@ -79,12 +104,24 @@ export function source(plan, read) {
   return { files, manifest };
 }
 
+// Check actual source inputs in ordinary CI even before an owner selects
+// any release platforms. Scaffolds without packaging inputs remain inert.
+export function checkSources(read) {
+  for (const pkg of plugins(runners()).values()) {
+    if (!pkg.releases.length && !lstatSync(join(pkg.name, 'plugin.toml'), { throwIfNoEntry: false })) continue;
+    const plan = { id: pkg.name, version: pkg.version };
+    const { manifest } = source({ ...plan, notes: notesFor(plan, read) }, read);
+    same(manifest.license, pkg.license, 'Cargo and plugin licenses differ');
+  }
+}
+
 export function makePlan(env, read) {
   const mapping = runners();
   const pkg = select(env, plugins(mapping));
   const revision = ref => execFileSync('git', ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`],
     { encoding: 'utf8' }).trim();
   const plan = bind(env, pkg, revision('HEAD'));
+  plan.notes = notesFor(plan, read);
   if (plan.key) {
     same(revision(plan.ref), plan.commit, 'Tag changed during checkout');
     same(fingerprint(publicKey).sha256, plan.key, 'Unexpected publisher key');

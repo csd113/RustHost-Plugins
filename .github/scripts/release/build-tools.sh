@@ -26,9 +26,14 @@ target/release/release-check toml <Cargo.lock |
     all($deps[]; .source == $source)
   ' >/dev/null
 # Cargo installs a Git checkout as a path crate. Include its revision in
-# the build fingerprint even on a local rehearsal reusing target/.
-remap="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/git/checkouts=rusthost-$revision"
-CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS:+$CARGO_ENCODED_RUSTFLAGS$'\x1f'}$remap" \
+# the build fingerprint even on a local rehearsal reusing target/. Leave
+# path remapping to Cargo's release profile.
+revision_flag="--cfg=rusthost_packer_revision=\"$revision\""
+if [[ -n ${CARGO_ENCODED_RUSTFLAGS+x} ]]; then
+  export CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS:+$CARGO_ENCODED_RUSTFLAGS$'\x1f'}$revision_flag"
+else
+  export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }$revision_flag"
+fi
 CARGO_PROFILE_RELEASE_TRIM_PATHS=object cargo install --locked \
   --git "$repository" --rev "$revision" \
   --root "$RUNNER_TEMP/packer" --target-dir "$PWD/target" \

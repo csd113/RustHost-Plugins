@@ -1,4 +1,4 @@
-import { constants, copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, lstatSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { requireThat } from '../metadata.mjs';
 import { exact, fingerprint, invoke, publicKey, reader, same, sha256, temporary, text } from './files.mjs';
@@ -21,8 +21,12 @@ export function native(plan, target, log, out) {
   for (const event of events.filter(e => e.reason === 'compiler-artifact')) {
     if (event.package_id.startsWith('path+')) {
       requireThat(resolve(event.manifest_path) === resolve(plan.id, 'Cargo.toml'), 'Unexpected path dependency');
-      if (event.executable && resolve(event.executable) === path && event.target.name === plan.id &&
-          event.target.kind.includes('bin') && !event.profile.test) executable = true;
+      if (event.executable) {
+        requireThat(!executable && resolve(event.executable) === path && event.target.name === plan.id &&
+          event.target.kind.includes('bin') && event.profile.test === false &&
+          event.profile.debug_assertions === false && event.profile.debuginfo === 0, 'Unexpected release executable');
+        executable = true;
+      }
     } else {
       requireThat(/^(registry\+https:\/\/github\.com\/rust-lang\/crates\.io-index|git\+https:\/\/github\.com\/csd113\/RustHost\?rev=[a-f0-9]{40})#[a-zA-Z0-9_-]+@[a-zA-Z0-9.+-]+$/.test(event.package_id),
         'Unrecognized dependency source');
@@ -30,9 +34,17 @@ export function native(plan, target, log, out) {
     }
   }
   requireThat(executable && dependencies.size, 'Missing compiler evidence');
-  const record = { binding: binding(plan), target, binary: fingerprint(path, true), dependencies: [...dependencies].sort() };
+  // Like rusthost-pack, allow hard links only for Cargo's exact build
+  // output. The private copy and every transferred file must be unlinked.
+  const info = lstatSync(path);
+  requireThat(info.isFile() && info.size > 0 && info.size <= 1024 ** 3, 'Invalid compiler output');
   mkdirSync(out);
-  copy(path, join(out, binary));
+  const staged = join(out, binary);
+  copy(path, staged);
+  const record = { binding: binding(plan), target, binary: fingerprint(staged, true), dependencies: [...dependencies].sort() };
+  const after = lstatSync(path);
+  requireThat(after.isFile() && after.ino === info.ino && after.dev === info.dev &&
+    after.ctimeMs === info.ctimeMs && record.binary.size === info.size, 'Compiler output changed during staging');
   writeFileSync(join(out, 'build.json'), JSON.stringify(record), { flag: 'wx' });
 }
 

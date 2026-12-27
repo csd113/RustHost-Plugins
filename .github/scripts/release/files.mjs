@@ -48,16 +48,22 @@ export function temporary(callback) {
 // Cargo remapping is best effort. Check the native build on its original
 // runner, the tools, and every decompressed file, including the signed build.
 function needles() {
-  const roots = [homedir(), process.cwd(), process.env.GITHUB_WORKSPACE, process.env.RUNNER_TEMP,
+  const roots = [homedir(), process.cwd(), tmpdir(), process.env.GITHUB_WORKSPACE, process.env.RUNNER_TEMP,
+    process.env.CARGO_HOME, process.env.RUSTUP_HOME, process.env.RUNNER_TOOL_CACHE,
     '/Users/', '/home/', '/root/', '/tmp/', '/var/folders/', '/Volumes/', '/__w/', '/target/release/',
-    '/.cargo/registry/src/', '/.cargo/git/checkouts/', '/.rustup/toolchains/', 'D:/a/', 'C:/actions-runner/',
+    '/target/debug/', '/.cargo/registry/src/', '/.cargo/git/checkouts/', '/.rustup/toolchains/',
+    '/AppData/Local/Temp/', '/Windows/Temp/', '/_work/', 'D:/a/', 'C:/a/', 'C:/actions-runner/'];
+  const variants = new Set(roots.filter(Boolean).flatMap(root => {
+    const path = root.replaceAll('\\', '/');
+    return [path, path.toLowerCase(), path.toUpperCase()].flatMap(s => [s, s.replaceAll('/', '\\')]);
+  }));
+  for (const marker of [
     // Encrypted minisign packets start with EdScB2, regardless of the
     // untrusted comment chosen when the key was generated.
     'RWRTY0Iy', 'untrusted comment: minisign encrypted secret key', '-----BEGIN PRIVATE KEY-----',
     '-----BEGIN ENCRYPTED PRIVATE KEY-----', '-----BEGIN OPENSSH PRIVATE KEY-----',
-    '-----BEGIN RSA PRIVATE KEY-----', '-----BEGIN EC PRIVATE KEY-----'];
-  const variants = new Set(roots.filter(Boolean).flatMap(root =>
-    [root.replaceAll('\\', '/'), root.replaceAll('/', '\\')]));
+    '-----BEGIN RSA PRIVATE KEY-----', '-----BEGIN EC PRIVATE KEY-----', 'github_pat_',
+    'MINISIGN_PASSWORD=', 'RUSTHOST_PACK_PASSWORD=', 'GH_TOKEN=']) variants.add(marker);
   return [...variants].flatMap(value => [Buffer.from(value), Buffer.from(value, 'utf16le')]);
 }
 

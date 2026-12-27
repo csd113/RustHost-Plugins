@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { pluginId, requireThat, runners, version } from '../metadata.mjs';
 import { directory, exact, fingerprint, indexFiles, publicKey, reader, same, temporary } from './files.mjs';
 import { checkReceipt } from './packages.mjs';
-import { downloadUrl, filename, publisher, tagOf } from './plan.mjs';
+import { downloadUrl, filename, publisher, releaseNotes, tagOf } from './plan.mjs';
 import { withSigner } from './sign.mjs';
 
 const url = (item, name) => `${publisher.homepage}/releases/download/${tagOf(item)}/${name}`;
@@ -13,24 +13,29 @@ const exists = path => Boolean(lstatSync(path, { throwIfNoEntry: false }));
 // Reject a partially accepted entry, duplicate target, or unsigned fallback.
 export function catalogueRows(data, mapping = runners()) {
   same(data.publisher, publisher, 'Wrong catalogue publisher');
-  requireThat(Number.isSafeInteger(data.serial) && data.serial > 0 &&
+  requireThat(data.format === 1 && Number.isSafeInteger(data.serial) && data.serial > 0 &&
     Number.isFinite(Date.parse(data.generated)) && data.plugins.length, 'Invalid or empty catalogue');
   const rows = new Map();
+  const ids = new Set();
   for (const entry of data.plugins) {
-    requireThat(pluginId.test(entry.id) && entry.name.trim() && entry.summary.trim() && entry.releases.length,
+    requireThat(pluginId.test(entry.id) && !ids.has(entry.id) && entry.name.trim() && entry.summary.trim() && entry.releases.length,
       'Invalid catalogue plugin');
+    ids.add(entry.id);
+    const versions = new Set();
     for (const release of entry.releases) {
       const item = { id: entry.id, version: release.version };
-      requireThat(version.test(item.version) && release.protocol.length && release.artifacts.length,
+      requireThat(version.test(item.version) && !versions.has(item.version) && release.notes?.trim() && release.artifacts.length,
         'Invalid catalogue release');
+      same(release.protocol, [1], 'Unexpected catalogue protocol');
+      versions.add(item.version);
       for (const artifact of release.artifacts) {
         const { target, size, sha256 } = artifact;
         const file = filename(item, target);
         requireThat(!rows.has(file) && Object.hasOwn(mapping, target) && artifact.url === url(item, file) &&
           Number.isSafeInteger(size) && size > 0 && size <= 1024 ** 3 && /^[a-f0-9]{64}$/.test(sha256),
           'Invalid or duplicate catalogue asset');
-        rows.set(file, { ...item, target, size, sha256, protocol: release.protocol,
-          host: release.host ?? [], plugins: release.plugins ?? [], notes: release.notes ?? '' });
+        rows.set(file, { ...item, name: entry.name, summary: entry.summary, target, size, sha256,
+          protocol: release.protocol, host: release.host ?? [], plugins: release.plugins ?? [], notes: release.notes });
       }
     }
   }
@@ -58,9 +63,16 @@ export function committed(tools, pin, dir = 'catalogue') {
 
 export function advance(previous, current) {
   same(current.serial, previous.serial + 1, 'Expected the next catalogue serial');
+  const retained = new Set();
   for (const [file, row] of previous.rows) {
     same(current.rows.get(file), row, 'Previous release was dropped or changed');
+    retained.add(tagOf(row));
   }
+  const added = new Set();
+  for (const [file, row] of current.rows) {
+    if (!previous.rows.has(file)) added.add(tagOf(row));
+  }
+  requireThat(added.size === 1 && !retained.has([...added][0]), 'Expected exactly one new plugin version');
 }
 
 export function expectedAssets(plan, previous, signed) {
@@ -98,9 +110,10 @@ export function catalogue(plan, tools, dir, out, signed, credentials) {
     }
     if (!descriptions.has(row.id)) descriptions.set(row.id, [info.name, info.summary]);
     const key = `${row.id} ${row.version}`;
-    const note = row.notes ?? `See ${publisher.homepage}/blob/${tagOf(row)}/${row.id}/README.md`;
+    const note = row.notes ?? releaseNotes(plan);
     notes.set(key, note);
-    const metadata = { host: info.host, plugins: info.plugins, protocol: info.protocol, notes: note };
+    const [name, summary] = descriptions.get(row.id);
+    const metadata = { name, summary, host: info.host, plugins: info.plugins, protocol: info.protocol, notes: note };
     if (previous.rows.has(file)) same(row, { ...row, ...metadata }, 'Previous manifest differs from catalogue');
     expected.set(file, { ...row, ...metadata });
   }

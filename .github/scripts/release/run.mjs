@@ -6,7 +6,7 @@ import { advance, catalogue, committed, expectedAssets } from './catalogue.mjs';
 import { indexFiles, reader, same, temporary, toolDigests } from './files.mjs';
 import { approved, github, publish, published } from './github.mjs';
 import { assemble, native, nativeDir, verify } from './packages.mjs';
-import { bind, makePlan, tagOf } from './plan.mjs';
+import { bind, checkedNotes, checkSources, makePlan, tagOf } from './plan.mjs';
 import { sign, unchanged } from './sign.mjs';
 
 const env = process.env;
@@ -26,11 +26,13 @@ const path = name => join(env.RUNNER_TEMP, name);
 function boundPlan() {
   const plan = data('PLAN');
   const mapping = runners();
-  requireThat(pluginId.test(plan.id) && version.test(plan.version) && Array.isArray(plan.targets) &&
+  requireThat(typeof plan.id === 'string' && pluginId.test(plan.id) &&
+    typeof plan.version === 'string' && version.test(plan.version) && Array.isArray(plan.targets) &&
     plan.targets.length > 0 && plan.targets.length === new Set(plan.targets).size &&
     plan.targets.every(t => typeof t === 'string' && Object.hasOwn(mapping, t)), 'Invalid plan');
   const pkg = { name: plan.id, version: plan.version, releases: plan.targets };
   const expected = bind(env, pkg, git('rev-parse', 'HEAD').toString().trim());
+  expected.notes = checkedNotes(plan.notes);
   if (expected.key) {
     requireThat(Number.isSafeInteger(plan.serial) && plan.serial >= 0, 'Invalid baseline serial');
     expected.serial = plan.serial;
@@ -46,7 +48,7 @@ function checkCatalogue(tools) {
   requireThat(/^[a-f0-9]{40}$/.test(ref), 'Invalid comparison commit');
   const files = git('ls-tree', '-rz', '--name-only', ref, '--', 'catalogue/').toString().split('\0').filter(Boolean);
   if (!files.length) {
-    requireThat(current.serial <= 1, 'First catalogue must start at one');
+    if (current.serial) advance({ serial: 0, rows: new Map() }, current);
     return;
   }
   const changes = git('diff', '--name-only', ref, 'HEAD', '--', 'catalogue/');
@@ -61,8 +63,10 @@ function checkCatalogue(tools) {
   });
 }
 
-function summary(receipt) {
-  const rows = receipt.records.map(r => `${r.file}  SHA-256 ${r.sha256}  package ${r.digest}`);
+function summary(plan, receipt) {
+  const rows = [`${plan.commit}  run ${plan.run} attempt ${plan.attempt}`, plan.notes,
+    ...receipt.records.flatMap(r => [r.file, `binary ${r.binary.size} bytes  SHA-256 ${r.binary.sha256}`,
+      `package digest ${r.digest}`, `archive ${r.size} bytes  SHA-256 ${r.sha256}`])];
   appendFileSync(env.GITHUB_STEP_SUMMARY, rows.map(row => '    ' + row).join('\n') + '\n');
 }
 
@@ -84,12 +88,15 @@ function run(command) {
     return;
   }
   if (command === 'tools') return output('digests', toolDigests(env.RELEASE_TOOLS));
-  if (command === 'ci') return checkCatalogue(env.RELEASE_TOOLS);
+  if (command === 'ci') {
+    checkSources(reader(env.RELEASE_TOOLS));
+    return checkCatalogue(env.RELEASE_TOOLS);
+  }
 
   const plan = boundPlan();
   if (command === 'native') return native(plan, env.TARGET, path('build.jsonl'), path('native'));
   if (command === 'approve-sign') return approved(github(token), plan, 'sign');
-  if (command === 'publish') return publish(github(token), plan, path('signed'), data('SIGNED'));
+  if (command === 'publish') return output('publication', publish(github(token), plan, path('signed'), data('SIGNED')));
 
   const tools = path('tools');
   const expected = data('TOOL_DIGESTS');
@@ -97,7 +104,7 @@ function run(command) {
   toolDigests(tools, expected);
   if (command === 'build') {
     const result = assemble(plan, tools, path('inputs'), path('unsigned'));
-    summary(result);
+    summary(plan, result);
     return output('unsigned', result);
   }
   if (command === 'check') {
@@ -112,7 +119,7 @@ function run(command) {
   if (command === 'verify') {
     unchanged(data('UNSIGNED'), signed);
     verify(plan, tools, path('signed'), signed, true);
-    summary(signed);
+    summary(plan, signed);
     return output('verified', signed);
   }
   if (command === 'readback') {
@@ -120,7 +127,7 @@ function run(command) {
     approved(api, plan, 'catalogue');
     const previous = committed(tools, plan.key);
     same(previous.serial, plan.serial, 'Stale catalogue');
-    return published(api, path('published'), expectedAssets(plan, previous, signed));
+    return published(api, path('published'), expectedAssets(plan, previous, signed), plan, data('PUBLICATION'));
   }
   if (command === 'catalogue') {
     return catalogue(plan, tools, path('published'), path('catalogue'), signed, credentials);
