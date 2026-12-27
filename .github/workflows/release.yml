@@ -1,6 +1,6 @@
 name: Release plugin
 
-# Branch dispatches stop after unsigned checks. Only a protected tag can request release.
+# Branch dispatches stop after package checks. Only a protected tag can request release.
 on:
   push:
     tags: ["rusthost-*-v[0-9]*"]
@@ -21,7 +21,6 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
-  OFFICIAL_KEY_SHA256: ${{ vars.OFFICIAL_KEY_SHA256 }}
 
 jobs:
   prepare:
@@ -47,7 +46,7 @@ jobs:
         run: |
           .github/scripts/release/build-tools.sh
           node .github/scripts/release/run.mjs tools >>"$GITHUB_OUTPUT"
-      - name: Verify the tag, metadata, publisher and catalogue
+      - name: Verify the tag, metadata and targets
         id: plan
         env:
           PACKAGE: ${{ inputs.package }}
@@ -95,7 +94,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
-      unsigned: ${{ steps.package.outputs.unsigned }}
+      receipt: ${{ steps.package.outputs.receipt }}
     steps:
       - *checkout
       - &tools
@@ -121,29 +120,29 @@ jobs:
         run: node .github/scripts/release/run.mjs build >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: unsigned-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/unsigned/
+          name: packages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/packages/
           if-no-files-found: error
           retention-days: 7
 
   check:
-    name: Verify unsigned bytes and content
+    name: Verify package bytes and content
     needs: [prepare, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - *checkout
       - *tools
-      - &unsigned
+      - &packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: unsigned-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/unsigned
+          name: packages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/packages
           digest-mismatch: error
       - env: &build-inputs
           PLAN: ${{ needs.prepare.outputs.plan }}
           TOOL_DIGESTS: ${{ needs.prepare.outputs.digests }}
-          UNSIGNED: ${{ needs.build.outputs.unsigned }}
+          RECEIPT: ${{ needs.build.outputs.receipt }}
         run: node .github/scripts/release/run.mjs check
 
   release:
@@ -151,11 +150,11 @@ jobs:
     needs: [prepare, build, check]
     if: >-
       github.repository == 'csd113/RustHost-Plugins' && github.ref_type == 'tag' &&
-      github.ref_protected && github.actor == 'csd113' && github.triggering_actor == 'csd113' &&
-      vars.OFFICIAL_KEY_SHA256 != ''
+      github.ref_protected && github.actor == 'csd113' && github.triggering_actor == 'csd113'
     environment: release-signing
     permissions:
       actions: read
+      attestations: read
       contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -163,36 +162,8 @@ jobs:
     steps:
       - *checkout
       - *tools
-      - *unsigned
-      - name: Confirm owner review, protected tag and successful main CI
+      - *packages
+      - name: Check owner approval and CI, publish and verify immutable assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node .github/scripts/release/run.mjs approve
-      - id: sign
-        env:
-          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
-          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
-        run: node .github/scripts/release/run.mjs sign >>"$GITHUB_OUTPUT"
-      - id: verify
-        env:
-          SIGNED: ${{ steps.sign.outputs.signed }}
-        run: node .github/scripts/release/run.mjs verify >>"$GITHUB_OUTPUT"
-      - name: Verify draft, publish and read back all assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SIGNED: ${{ steps.verify.outputs.verified }}
         run: node .github/scripts/release/run.mjs publish
-      - name: Sign and verify the next catalogue
-        env:
-          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
-          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
-          SIGNED: ${{ steps.verify.outputs.verified }}
-        run: node .github/scripts/release/run.mjs catalogue
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: catalogue-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/catalogue/catalogue.json
-            ${{ runner.temp }}/catalogue/catalogue.json.minisig
-          if-no-files-found: error
-          retention-days: 7

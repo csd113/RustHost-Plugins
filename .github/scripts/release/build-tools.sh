@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run only on a new, unprivileged Linux build runner. Nothing is installed
-# into the user's Cargo bin directory or retrieved in a signing job.
+# into the user's Cargo bin directory or retrieved in the publishing job.
 set -euo pipefail
 : "${RUNNER_TEMP:?}"
 : "${RELEASE_TOOLS:?}"

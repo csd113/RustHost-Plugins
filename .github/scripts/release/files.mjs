@@ -11,8 +11,6 @@ import { requireThat } from '../metadata.mjs';
 
 export const sha256 = data => createHash('sha256').update(data).digest('hex');
 export const tools = ['release-check', 'rusthost-pack'];
-export const publicKey = 'catalogue/official.pub';
-export const indexFiles = ['catalogue.json', 'catalogue.json.minisig'];
 export const same = (a, b, message) => requireThat(isDeepStrictEqual(a, b), message);
 
 export function directory(path) {
@@ -46,7 +44,7 @@ export function temporary(callback) {
 }
 
 // Cargo remapping is best effort. Check the native build on its original
-// runner, the tools, and every decompressed file, including the signed build.
+// runner, the tools, and every decompressed file.
 function needles() {
   const roots = [homedir(), process.cwd(), tmpdir(), process.env.GITHUB_WORKSPACE, process.env.RUNNER_TEMP,
     process.env.CARGO_HOME, process.env.RUSTUP_HOME, process.env.RUNNER_TOOL_CACHE,
@@ -107,10 +105,8 @@ export function toolDigests(dir, expected) {
   return result;
 }
 
-export function invoke(toolsDir, command, args, input, password) {
-  // Only the packer receives the password. No GitHub credentials, Cargo
-  // environment, prompts, diagnostic payloads or secret-bearing command line.
-  const env = password ? { RUSTHOST_PACK_PASSWORD: password } : {};
+export function invoke(toolsDir, command, args, input) {
+  const env = {};
   try {
     return execFileSync(resolve(toolsDir, command), args,
       { env, input, encoding: 'utf8', maxBuffer: 16 << 20, stdio: ['pipe', 'pipe', 'pipe'] });

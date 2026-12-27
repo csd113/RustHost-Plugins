@@ -1,20 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pluginId, requireThat, runners, version } from '../metadata.mjs';
-import { advance, catalogue, committed } from './catalogue.mjs';
-import { indexFiles, reader, same, temporary, toolDigests } from './files.mjs';
-import { approved, github, publish } from './github.mjs';
+import { reader, same, toolDigests } from './files.mjs';
+import { github, publish } from './github.mjs';
 import { assemble, native, nativeDir, verify } from './packages.mjs';
 import { bind, checkedNotes, checkSources, makePlan, tagOf } from './plan.mjs';
-import { sign, unchanged } from './sign.mjs';
 
 const env = process.env;
-// Clear inherited step secrets before starting even the first Git process.
-const credentials = { key: env.MINISIGN_KEY, password: env.MINISIGN_PASSWORD };
 const token = env.GH_TOKEN;
-delete env.MINISIGN_KEY;
-delete env.MINISIGN_PASSWORD;
 delete env.GH_TOKEN;
 const output = (name, value) => console.log(`${name}=${JSON.stringify(value)}`);
 const git = (...args) => execFileSync('git', args, { maxBuffer: 8 << 20 });
@@ -33,34 +27,8 @@ function boundPlan() {
   const pkg = { name: plan.id, version: plan.version, releases: plan.targets };
   const expected = bind(env, pkg, git('rev-parse', 'HEAD').toString().trim());
   expected.notes = checkedNotes(plan.notes);
-  if (expected.key) {
-    requireThat(Number.isSafeInteger(plan.serial) && plan.serial >= 0, 'Invalid baseline serial');
-    expected.serial = plan.serial;
-  }
   same(plan, expected, 'Release context changed');
   return plan;
-}
-
-function checkCatalogue(tools) {
-  const current = committed(tools, env.OFFICIAL_KEY_SHA256);
-  const ref = env.CI_BASE;
-  if (!ref) return;
-  requireThat(/^[a-f0-9]{40}$/.test(ref), 'Invalid comparison commit');
-  const files = git('ls-tree', '-rz', '--name-only', ref, '--', 'catalogue/').toString().split('\0').filter(Boolean);
-  if (!files.length) {
-    if (current.serial) advance({ serial: 0, rows: new Map() }, current);
-    return;
-  }
-  const changes = git('diff', '--name-only', ref, 'HEAD', '--', 'catalogue/');
-  if (!changes.length) return;
-  temporary(dir => {
-    for (const name of ['official.pub', ...indexFiles]) {
-      if (files.includes(`catalogue/${name}`)) {
-        writeFileSync(join(dir, name), git('show', `${ref}:catalogue/${name}`), { flag: 'wx' });
-      }
-    }
-    advance(committed(tools, env.OFFICIAL_KEY_SHA256, dir), current);
-  });
 }
 
 function summary(plan, receipt) {
@@ -74,12 +42,6 @@ function run(command) {
   if (command === 'plan') {
     const tools = env.RELEASE_TOOLS;
     const { plan, matrix } = makePlan(env, reader(tools));
-    if (plan.key) {
-      const previous = committed(tools, plan.key);
-      requireThat(![...previous.rows.values()].some(row => tagOf(row) === tagOf(plan)),
-        'This plugin version is already published');
-      plan.serial = previous.serial;
-    }
     output('plan', plan);
     output('matrix', matrix);
     console.log(`single=${plan.targets.length === 1 ? nativeDir(plan, plan.targets[0]) : ''}`);
@@ -88,47 +50,28 @@ function run(command) {
     return;
   }
   if (command === 'tools') return output('digests', toolDigests(env.RELEASE_TOOLS));
-  if (command === 'ci') {
-    checkSources(reader(env.RELEASE_TOOLS));
-    return checkCatalogue(env.RELEASE_TOOLS);
-  }
+  if (command === 'ci') return checkSources(reader(env.RELEASE_TOOLS));
 
   const plan = boundPlan();
   if (command === 'native') return native(plan, env.TARGET, path('build.jsonl'), path('native'));
-  if (command === 'approve') return approved(github(token), plan);
 
   const tools = path('tools');
   const expected = data('TOOL_DIGESTS');
   requireThat(Array.isArray(expected), 'Missing pinned tool digests');
   toolDigests(tools, expected);
   if (command === 'build') {
-    const result = assemble(plan, tools, path('inputs'), path('unsigned'));
+    const result = assemble(plan, tools, path('inputs'), path('packages'));
     summary(plan, result);
-    return output('unsigned', result);
+    return output('receipt', result);
   }
-  if (command === 'check') {
-    return verify(plan, tools, path('unsigned'), data('UNSIGNED'), false);
-  }
-  requireThat(plan.key, 'Branch runs stop after checking unsigned packages');
-  if (command === 'sign') {
-    return output('signed', sign(plan, tools, path('unsigned'), path('signed'), data('UNSIGNED'), credentials));
-  }
-
-  const signed = data('SIGNED');
-  if (command === 'verify') {
-    unchanged(data('UNSIGNED'), signed);
-    verify(plan, tools, path('signed'), signed, true);
-    summary(plan, signed);
-    return output('verified', signed);
-  }
+  const receipt = data('RECEIPT');
+  const dir = path('packages');
+  if (command === 'check') return verify(plan, tools, dir, receipt);
   if (command === 'publish') {
-    const { review } = publish(github(token), plan, path('signed'), signed, tools, path('published'));
-    appendFileSync(env.GITHUB_STEP_SUMMARY, `### Verified assets for catalogue serial ${plan.serial + 1}\n\n` +
-      review.map(line => '    ' + line).join('\n') + '\n');
+    requireThat(env.GITHUB_REF_TYPE === 'tag', 'Branch runs cannot publish');
+    const result = publish(github(token), plan, dir, receipt, tools);
+    appendFileSync(env.GITHUB_STEP_SUMMARY, result + '\n');
     return;
-  }
-  if (command === 'catalogue') {
-    return catalogue(plan, tools, path('published'), path('catalogue'), signed, credentials);
   }
   throw new Error('Unknown command');
 }

@@ -2,15 +2,15 @@
 
 Image inspects, transforms and converts one host-supplied file per job. A default conversion creates a **lossless WebP** and removes identifying metadata. JPEG and PNG are also available for stills. An animated GIF becomes an animated WebP.
 
-This is the `rusthost-image` 0.1.0 plugin for [issue 6](https://github.com/csd113/RustHost-Plugins/issues/6). The SDK, package reader and packer use [RustHost 4a75a998](https://github.com/csd113/RustHost/tree/4a75a9986646f03f6d1a6bff6891531e6662c7a3), plugin protocol 1. Native CI is configured for macOS and Linux on ARM64 and x86-64, and Windows on x86-64 MSVC. Packaging uses the same five targets. Check the signed catalogue for availability.
+This is the `rusthost-image` 0.1.0 plugin for [issue 6](https://github.com/csd113/RustHost-Plugins/issues/6). The SDK, package reader and packer use [RustHost 4a75a998](https://github.com/csd113/RustHost/tree/4a75a9986646f03f6d1a6bff6891531e6662c7a3), plugin protocol 1. Native CI is configured for macOS and Linux on ARM64 and x86-64, and Windows on x86-64 MSVC. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
 
 ## Install and run
 
 Use a package for the engine's exact target. Inspect the identity, version, publisher, digest, compatibility and operations before accepting any native executable. A plugin has the privileges of the account running RustHost. Compare a downloaded archive's SHA-256 with a trusted receipt.
 
-When the engine trusts the official publisher and a signed catalogue is available, run `rusthost-engine plugin check-updates --source official`, review `rusthost-engine plugin available` and install with `rusthost-engine plugin install rusthost-image --source official`. Repeat the manual check before `rusthost-engine plugin update rusthost-image`. A publisher change needs explicit confirmation.
+Once the first stable release is available, run `rusthost-engine plugin check-updates --source official`, review `rusthost-engine plugin available` and install with `rusthost-engine plugin install rusthost-image --source official`. Repeat the manual check before `rusthost-engine plugin update rusthost-image`. RustHost checks the immutable GitHub release and archive SHA-256.
 
-For a signed offline file, run `rusthost-engine package inspect FILE.rhp` and then `rusthost-engine plugin install FILE.rhp`. Confirm the full key independently at installation. Inspection alone does not authenticate it. Use `plugin disable rusthost-image` to stop new jobs, `plugin enable rusthost-image` to resume and `plugin remove rusthost-image` to uninstall while retaining settings and state.
+Offline files have no managed GitHub provenance. Verify the origin and archive SHA-256 independently and inspect the package with `rusthost-engine package inspect FILE.rhp` before granting trust. Use `plugin disable rusthost-image` to stop new jobs, `plugin enable rusthost-image` to resume and `plugin remove rusthost-image` to uninstall while retaining settings and state.
 
 For an offline **development** test with an unsigned package you built and trust, run the following against a disposable engine instance. Replace `data` with the path to that instance's private data directory.
 
@@ -22,7 +22,7 @@ rusthost-engine plugin show rusthost-image --data-dir data
 rusthost-engine plugin settings rusthost-image --data-dir data
 ```
 
-A local file stays offline. `--yes` alone cannot authorize an unsigned file. Use RustHost's verified publisher and catalogue flow for managed installations when a signed version is available. Operators explicitly request catalogue checks, downloads, installation and updates. Image makes no network connections, runs no external commands and sends no telemetry.
+A local file stays offline. `--yes` alone cannot authorize an unsigned file. Use the official source for managed installations. Operators explicitly request catalogue checks, downloads, installation and updates. Image makes no network connections, runs no external commands and sends no telemetry.
 
 These examples assume the input files are in the current folder. Use `--json` for machine-readable CLI replies.
 

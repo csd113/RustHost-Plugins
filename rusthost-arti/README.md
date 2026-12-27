@@ -2,19 +2,19 @@
 
 Publishes the public site of [RustHost](https://github.com/csd113/RustHost) as a Tor onion service. [Arti](https://arti.torproject.org), Tor's own Rust implementation, is part of the plugin, so no separate Tor installation is needed.
 
-> **Status:** implemented and tested against RustHost's engine alpha. Until a compatible signed package is available, build locally. See [#9](https://github.com/csd113/RustHost-Plugins/issues/9).
+> **Status:** implemented and tested against RustHost's engine alpha. Until a compatible official release is available, build locally. See [#9](https://github.com/csd113/RustHost-Plugins/issues/9).
 
 Once it is enabled, the same site that RustHost serves over HTTP is also available at a `.onion` address. RustHost works as usual without the plugin.
 
 ## Installation
 
-Arti 0.1.0 needs plugin protocol 1 and the `site-ingress` capability. Native checks cover macOS and Linux on ARM64 and x86-64, plus Windows x86-64 MSVC. The current engine has no official publisher key. The managed path below requires a trusted engine and a published catalogue.
+Arti 0.1.0 needs plugin protocol 1 and the `site-ingress` capability. Native checks cover macOS and Linux on ARM64 and x86-64, plus Windows x86-64 MSVC. Managed installation uses the [official GitHub release catalogue](../README.md#installing-and-updating-one-plugin) and verifies the immutable release and SHA-256.
 
-Run `rusthost-engine plugin check-updates --source official` and review `rusthost-engine plugin available`. Use `rusthost-engine tor install` only when ready to publish your site over Tor. Alternatively, use `rusthost-engine plugin install rusthost-arti --source official --no-enable` and review settings before `rusthost-engine plugin enable rusthost-arti`. Check again manually before requesting `rusthost-engine plugin update rusthost-arti`. No automatic updates or key changes occur.
+Run `rusthost-engine plugin check-updates --source official` and review `rusthost-engine plugin available`. Use `rusthost-engine tor install` only when ready to publish your site over Tor. Alternatively, use `rusthost-engine plugin install rusthost-arti --source official --no-enable` and review settings before `rusthost-engine plugin enable rusthost-arti`. Check again manually before requesting `rusthost-engine plugin update rusthost-arti`. Updates require operator approval.
 
-For a signed offline file, compare its size and SHA-256 with a trusted receipt. Run `rusthost-engine package inspect FILE.rhp`, then `rusthost-engine plugin install FILE.rhp --no-enable` for the matching target. Confirm the full publisher key independently at installation. Inspection cannot establish publisher trust.
+A downloaded file installed offline has no managed GitHub provenance. Verify its origin and archive SHA-256 independently and review it with `rusthost-engine package inspect FILE.rhp` before trusting it.
 
-For a local unsigned test only, build the package as described in [Development](#development). Substitute your native filename below. The engine program ends in `.exe` on Windows.
+To test locally, build the package as described in [Development](#development). Substitute your native filename below. The engine program ends in `.exe` on Windows.
 
 ```bash
 rusthost-engine plugin install ./rusthost-arti-0.1.0-aarch64-apple-darwin.rhp --trust-unverified --no-enable
