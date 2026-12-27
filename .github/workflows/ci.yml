@@ -36,7 +36,6 @@ jobs:
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
       any: ${{ steps.select.outputs.any }}
-      base: ${{ steps.select.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,7 +79,6 @@ jobs:
           {
             echo "matrix=$matrix"
             echo "any=$(jq '.include != []' <<<"$matrix")"
-            if [[ ${args[0]} == --base ]]; then echo "base=${args[1]}"; fi
           } >>"$GITHUB_OUTPUT"
           {
             echo '### Selected validation'
@@ -96,7 +94,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - run: .github/scripts/toolchain.sh x86_64-unknown-linux-gnu
       - name: Validate workflows and permission boundaries
@@ -112,18 +109,17 @@ jobs:
           ruby .github/scripts/policy.rb
           for script in .github/scripts/*.sh .github/scripts/release/*.sh; do bash -n "$script"; done
           node --test .github/scripts/tests/*.test.mjs
-      - name: Verify the release reader, disposable signing rehearsal and committed catalogue
+      - name: Verify the release reader and rehearse publication offline
         env:
           RELEASE_TOOLS: ${{ runner.temp }}/tools
-          OFFICIAL_KEY_SHA256: ${{ vars.OFFICIAL_KEY_SHA256 }}
-          CI_BASE: ${{ needs.plan.outputs.base }}
         run: |
           cargo fmt -p release-check --check
           cargo clippy --locked -p release-check --all-targets --all-features -- \
             -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
           .github/scripts/release/build-tools.sh
           node .github/scripts/release/run.mjs tools
-          RUSTHOST_RELEASE_REHEARSAL=1 cargo test --release --locked -p release-check --all-features
+          cargo test --release --locked -p release-check --all-features
+          node .github/scripts/tests/rehearse.mjs
           node .github/scripts/release/run.mjs ci
 
   validate:

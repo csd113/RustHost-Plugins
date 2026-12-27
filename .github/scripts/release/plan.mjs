@@ -2,13 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { pluginId, plugins, repository, requireThat, runners, version } from '../metadata.mjs';
-import { directory, exact, fingerprint, publicKey, same, text } from './files.mjs';
+import { directory, exact, fingerprint, same, text } from './files.mjs';
 
 export const notices = 'licenses/THIRD-PARTY.txt';
 export const program = (id, target) => id + (target.endsWith('-windows-msvc') ? '.exe' : '');
 export const tagOf = ({ id, version }) => `${id}-v${version}`;
 export const filename = (release, target) => `${release.id}-${release.version}-${target}.rhp`;
-export const downloadUrl = `https://github.com/${repository}/releases/download/<id>-v<version>/<file>`;
 export const publisher = { name: 'RustHost', homepage: `https://github.com/${repository}` };
 
 export function checkedNotes(notes) {
@@ -65,15 +64,13 @@ export function bind(env, pkg, head) {
       env.GITHUB_REF_PROTECTED === 'true' && env.GITHUB_ACTOR_ID === '1637164' &&
       ['push', 'workflow_dispatch'].includes(event) &&
       env.GITHUB_ACTOR === 'csd113' && env.GITHUB_TRIGGERING_ACTOR === 'csd113' &&
-      name === tagOf({ id: pkg.name, version: pkg.version }) && ref === `refs/tags/${name}` &&
-      /^[a-f0-9]{64}$/.test(env.OFFICIAL_KEY_SHA256),
-      'Official release requires owner, pinned key and protected repository tag');
+      name === tagOf({ id: pkg.name, version: pkg.version }) && ref === `refs/tags/${name}`,
+      'Official release requires owner and protected repository tag');
   } else {
     requireThat(event === 'workflow_dispatch' && type === 'branch' && ref === `refs/heads/${name}`,
-      'Only branch dispatch can rehearse an unsigned build');
+      'Only branch dispatch can rehearse a build');
   }
-  return { id: pkg.name, version: pkg.version, targets: pkg.releases, ref, commit, run, attempt,
-    key: official ? env.OFFICIAL_KEY_SHA256 : null };
+  return { id: pkg.name, version: pkg.version, targets: pkg.releases, ref, commit, run, attempt };
 }
 
 export function source(plan, read) {
@@ -122,10 +119,8 @@ export function makePlan(env, read) {
     { encoding: 'utf8' }).trim();
   const plan = bind(env, pkg, revision('HEAD'));
   plan.notes = notesFor(plan, read);
-  if (plan.key) {
+  if (env.GITHUB_REF_TYPE === 'tag') {
     same(revision(plan.ref), plan.commit, 'Tag changed during checkout');
-    same(fingerprint(publicKey).sha256, plan.key, 'Unexpected publisher key');
-    read('key', publicKey);
   }
   const { manifest } = source(plan, read);
   same(manifest.license, pkg.license, 'Cargo and plugin licenses differ');

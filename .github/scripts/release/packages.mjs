@@ -1,7 +1,7 @@
 import { constants, copyFileSync, lstatSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { requireThat } from '../metadata.mjs';
-import { exact, fingerprint, invoke, publicKey, reader, same, sha256, temporary, text } from './files.mjs';
+import { exact, fingerprint, invoke, reader, same, sha256, temporary, text } from './files.mjs';
 import { filename, notices, program, source } from './plan.mjs';
 
 const copy = (from, to) => copyFileSync(from, to, constants.COPYFILE_EXCL);
@@ -136,16 +136,15 @@ export function compareBytes(plan, dir, receipt) {
   }
 }
 
-export function verify(plan, tools, dir, receipt, signed) {
+export function verify(plan, tools, dir, receipt) {
   compareBytes(plan, dir, receipt);
   const read = reader(tools);
   const { files, manifest } = source(plan, read);
-  if (signed) same(fingerprint(publicKey).sha256, plan.key, 'Wrong publisher');
   return receipt.records.map(record => temporary(stage => {
     const { target, file, digest, binary } = record;
     const unpacked = join(stage, 'package');
     const path = join(dir, file);
-    const info = signed ? read('signed', path, unpacked, publicKey) : read('unsigned', path, unpacked);
+    const info = read('package', path, unpacked);
     same([info.id, info.version, info.target, info.digest], [plan.id, plan.version, target, digest],
       'Package identity or digest differs from the build');
     const executable = `bin/${program(plan.id, target)}`;
@@ -153,7 +152,6 @@ export function verify(plan, tools, dir, receipt, signed) {
     expected.compatibility.target = target;
     expected.process.executable = executable;
     const members = [...files, executable, 'package.sums'];
-    if (signed) members.push('package.sums.minisig');
     for (const subdir of new Set(members.map(dirname))) {
       const prefix = subdir === '.' ? '' : subdir + '/';
       exact(join(unpacked, subdir), [...new Set(members.filter(f => f.startsWith(prefix))

@@ -2,15 +2,15 @@
 
 Transcode inspects local media, converts video and standalone audio, and measures audio waveforms. It runs on demand as a separate native process. The executable contains the selected OxideAV software codecs. It needs no external converter, FFmpeg installation, network access, hardware encoder or Image plugin.
 
-**Version 0.1.0** uses plugin format and protocol 1. The SDK, package reader and packer share [RustHost revision 4a75a998](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/architecture/application-and-plugin-platform.md). Installation and media playback were exercised on Apple Silicon macOS. CI targets macOS and Linux on Arm64 and x86-64, plus Windows x64. Packaging uses the same five targets. Check the signed catalogue for availability.
+**Version 0.1.0** uses plugin format and protocol 1. The SDK, package reader and packer share [RustHost revision 4a75a998](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/architecture/application-and-plugin-platform.md). Installation and media playback were exercised on Apple Silicon macOS. CI targets macOS and Linux on Arm64 and x86-64, plus Windows x64. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
 
 ## Managed installation and updates
 
-Once a trusted engine and official catalogue are available, run `rusthost-engine plugin check-updates --source official`. Review `rusthost-engine plugin available` and use `rusthost-engine plugin install rusthost-transcode --source official` to install the compatible native package. Repeat the check before requesting `rusthost-engine plugin update rusthost-transcode`. Checks and updates are manual. Confirm any signing key change for that source separately.
+Once the first stable release is available, run `rusthost-engine plugin check-updates --source official`. Review `rusthost-engine plugin available` and use `rusthost-engine plugin install rusthost-transcode --source official` to install the compatible native package. Repeat the check before requesting `rusthost-engine plugin update rusthost-transcode`. Checks and updates are manual. RustHost checks the immutable GitHub release and archive SHA-256.
 
 ## Install and verify offline
 
-For a signed file, compare the size and SHA-256 with a trusted release receipt, run `rusthost-engine package inspect FILE.rhp` and then `rusthost-engine plugin install FILE.rhp`. Confirm the full public key through an independent channel. Inspection alone does not establish trust.
+Offline files have no managed GitHub provenance. Verify the origin and archive SHA-256 independently and inspect the package with `rusthost-engine package inspect FILE.rhp` before granting trust.
 
 ### Unsigned development builds
 

@@ -14,7 +14,6 @@ use rusthost_package::{
     container::ContainerLimits,
     manifest::PluginManifest,
     plugin::PluginPackage,
-    signature::PublisherKey,
 };
 use serde_json::{Value, json};
 
@@ -66,15 +65,9 @@ fn check(args: &[String]) -> Check<Value> {
                     .collect::<Vec<_>>()
             ))
         }
-        [command, key] if command == "key" => publisher(key).map(|_| Value::Null),
-        [command, dir, key] if command == "catalogue" => {
-            catalogue(Path::new(dir), &publisher(key)?)
-        }
-        [command, file, dir] if command == "unsigned" => unpack(file, dir, None),
-        [command, file, dir, key] if command == "signed" => {
-            unpack(file, dir, Some(&publisher(key)?))
-        }
-        _ => Err("expected toml, schemas, key, catalogue, unsigned or signed"),
+        [command, dir] if command == "catalogue" => catalogue(Path::new(dir)),
+        [command, file, dir] if command == "package" => unpack(file, dir),
+        _ => Err("expected toml, schemas, catalogue or package"),
     }
 }
 
@@ -86,56 +79,23 @@ fn regular(file: &Path, limit: u64) -> Check<()> {
     Ok(())
 }
 
-fn small_text(file: &Path) -> Check<String> {
-    regular(file, 4096)?;
-    fs::read_to_string(file).map_err(|_error| "invalid signature or key file")
-}
-
-fn publisher(key: &str) -> Check<PublisherKey> {
-    let text = small_text(Path::new(key))?;
-    let mut lines = text.lines();
-    if lines.clone().count() == 2
-        && !lines
-            .next()
-            .is_some_and(|line| line.starts_with("untrusted comment: "))
-    {
-        return Err("invalid public key header");
-    }
-    if lines.count() != 1 {
-        return Err("expected exactly one public key");
-    }
-    text.parse().map_err(|_error| "invalid publisher key")
-}
-
-fn catalogue(dir: &Path, key: &PublisherKey) -> Check<Value> {
+fn catalogue(dir: &Path) -> Check<Value> {
     let file = dir.join(CATALOGUE);
     regular(&file, MAX_CATALOGUE_BYTES)?;
     let bytes = fs::read(file).map_err(|_error| "cannot read catalogue")?;
-    let signature = small_text(&dir.join("catalogue.json.minisig"))?;
-    let (catalogue, skipped) = Catalogue::verify(&bytes, &signature, key)
-        .map_err(|_error| "invalid catalogue or signature")?;
+    let (catalogue, skipped) = Catalogue::parse(&bytes).map_err(|_error| "invalid catalogue")?;
     if !skipped.is_empty() || catalogue.plugins.is_empty() {
         return Err("empty or partially invalid catalogue");
-    }
-    let mut canonical =
-        serde_json::to_vec_pretty(&catalogue).map_err(|_error| "invalid catalogue")?;
-    canonical.push(b'\n');
-    if bytes != canonical {
-        return Err("expected the exact catalogue emitted by rusthost-pack");
     }
     serde_json::to_value(catalogue).map_err(|_error| "invalid catalogue")
 }
 
-fn unpack(file: &str, dir: &str, key: Option<&PublisherKey>) -> Check<Value> {
+fn unpack(file: &str, dir: &str) -> Check<Value> {
     let file = Path::new(file);
     let limits = ContainerLimits::PLUGIN;
     regular(file, limits.compressed)?;
     let package = PluginPackage::open(file, &limits).map_err(|_error| "invalid package")?;
-    if let Some(key) = key {
-        package
-            .verify_signature(key)
-            .map_err(|_error| "invalid package signature")?;
-    } else if package.is_signed() {
+    if package.is_signed() {
         return Err("expected an unsigned build");
     }
     package

@@ -80,7 +80,7 @@ assert_policy(required['needs'].sort == %w[plan policy validate] && required['if
 assert_policy(jobs.values.none? { |j| j['permissions'] || j['environment'] || j['continue-on-error'] }, 'CI overrides')
 checks = jobs['policy']['steps'].map { |s| s['run'] }.compact.join("\n")
 assert_policy(['actionlint', 'ruby .github/scripts/policy.rb', 'node --test', 'build-tools.sh',
-               'RUSTHOST_RELEASE_REHEARSAL=1 cargo test', 'run.mjs ci'].all? { |s| checks.include?(s) },
+               'cargo test --release --locked -p release-check', 'node .github/scripts/tests/rehearse.mjs', 'run.mjs ci'].all? { |s| checks.include?(s) },
               'missing release validation')
 assert_policy(validate.map { |s| s['run'] }.compact.join("\n").then { |commands|
   commands.include?('cargo fmt -p "$PACKAGE" --check') &&
@@ -111,10 +111,9 @@ assert_policy(jobs['prepare'].dig('outputs', 'single') == '${{ steps.plan.output
 events = release['on'] || release[true]
 assert_policy(events.keys.sort == %w[push workflow_dispatch] && events['push'] == { 'tags' => ['rusthost-*-v[0-9]*'] },
               'release trigger')
-assert_policy(!release.fetch('env').to_s.match?(secret), 'workflow secrets')
+assert_policy(!release.to_s.match?(secret), 'workflow secrets')
 official = "github.repository == 'csd113/RustHost-Plugins' && github.ref_type == 'tag' && " \
-           "github.ref_protected && github.actor == 'csd113' && github.triggering_actor == 'csd113' && " \
-           "vars.OFFICIAL_KEY_SHA256 != ''"
+           "github.ref_protected && github.actor == 'csd113' && github.triggering_actor == 'csd113'"
 jobs.each do |name, job|
   assert_policy(!job['continue-on-error'] && !job.to_s.match?(/cache-key|actions\/cache@|pull_request_target/), 'unsafe release build')
   if name != 'release'
@@ -125,21 +124,17 @@ jobs.each do |name, job|
   assert_policy(job['runs-on'] == 'ubuntu-24.04' && job['if'] == official &&
                 job['name'] == 'Release ${{ github.ref_name }} at ${{ github.sha }}' &&
                 job['environment'] == 'release-signing' && !job['env'].to_s.match?(secret) &&
-                job['permissions'] == { 'actions' => 'read', 'contents' => 'write' } &&
+                job['permissions'] == { 'actions' => 'read', 'attestations' => 'read', 'contents' => 'write' } &&
                 job.dig('env', 'TOOL_DIGESTS') == '${{ needs.prepare.outputs.digests }}' &&
-                job.dig('env', 'UNSIGNED') == '${{ needs.build.outputs.unsigned }}', 'unprotected release')
-  signing = { 'MINISIGN_KEY' => '${{ secrets.MINISIGN_KEY }}', 'MINISIGN_PASSWORD' => '${{ secrets.MINISIGN_PASSWORD }}' }
-  token = { 'GH_TOKEN' => '${{ github.token }}' }
-  verified = { 'SIGNED' => '${{ steps.verify.outputs.verified }}' }
-  commands = { 'approve' => token, 'sign' => signing, 'verify' => { 'SIGNED' => '${{ steps.sign.outputs.signed }}' },
-               'publish' => token.merge(verified), 'catalogue' => signing.merge(verified) }
+                job.dig('env', 'RECEIPT') == '${{ needs.build.outputs.receipt }}', 'unprotected release')
+  commands = { 'publish' => { 'GH_TOKEN' => '${{ github.token }}' } }
   steps = job.fetch('steps')
   assert_policy(steps.select { |s| s['uses'] }.all? { |s|
     s['uses'].start_with?('actions/') && !s.to_s.match?(secret)
   }, 'unexpected privileged action')
   runs = steps.select { |s| s['run'] }
   assert_policy(runs.map { |s| s['run'][/\Anode \.github\/scripts\/release\/run\.mjs ([a-z-]+)(?: >>"\$GITHUB_OUTPUT")?\z/, 1] } == commands.keys &&
-                runs.map { |s| s['env'] } == commands.values, 'release order, signing isolation or receipt binding')
+                runs.map { |s| s['env'] } == commands.values, 'release order, token isolation or receipt binding')
 end
 %w[prepare native build check release].each_cons(2) do |before, after|
   assert_policy(Array(jobs[after]['needs']).include?(before), "missing dependency on #{before}")

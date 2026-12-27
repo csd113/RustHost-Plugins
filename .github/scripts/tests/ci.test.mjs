@@ -152,16 +152,16 @@ test('target refusal and protected tag, version, commit and owner gates', () => 
     GITHUB_REF: 'refs/tags/' + tag, GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1', GITHUB_EVENT_NAME: 'push',
     GITHUB_ACTOR: 'csd113', GITHUB_ACTOR_ID: '1637164', GITHUB_REPOSITORY_ID: '1509511041',
     GITHUB_TRIGGERING_ACTOR: 'csd113', GITHUB_REF_PROTECTED: 'true',
-    GITHUB_REPOSITORY: 'csd113/RustHost-Plugins', OFFICIAL_KEY_SHA256: 'b'.repeat(64) };
+    GITHUB_REPOSITORY: 'csd113/RustHost-Plugins' };
   const plan = e => bind(e, release(e, present), sha);
   assert.deepEqual(plan(env).targets, [reference.checks[0]]);
   for (const fields of [{ GITHUB_REF_NAME: tag + '0' }, { PACKAGE: 'rusthost-not-a-member' }, { GITHUB_SHA: 'b'.repeat(40) },
     { GITHUB_REF_PROTECTED: 'false' }, { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_TRIGGERING_ACTOR: 'other' },
-    { GITHUB_REF: 'refs/tags/other' }, { OFFICIAL_KEY_SHA256: '' }, { GITHUB_REPOSITORY: 'other/repo' },
+    { GITHUB_REF: 'refs/tags/other' }, { GITHUB_REPOSITORY: 'other/repo' },
     { GITHUB_RUN_ATTEMPT: '2' }, { GITHUB_ACTOR_ID: '1' }, { GITHUB_REPOSITORY_ID: '1' }]) {
     assert.throws(() => plan({ ...env, ...fields }));
   }
   const retry = plan({ ...env, GITHUB_REF_TYPE: 'branch', GITHUB_REF_NAME: 'test',
     GITHUB_REF: 'refs/heads/test', GITHUB_RUN_ATTEMPT: '2', GITHUB_EVENT_NAME: 'workflow_dispatch' });
-  assert.equal(retry.key, null);
+  assert.equal(retry.ref, 'refs/heads/test');
 });

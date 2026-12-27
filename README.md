@@ -28,9 +28,9 @@ The SDK, installer reader and packer use the same pinned revision of the [RustHo
 
 ## Installing and updating one plugin
 
-Arti, Image and Transcode each start at 0.1.0. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. These five targets are configured for independent releases. Only signed catalogue entries identify available packages. The current engine alpha has no built-in official signing key. Use the plugin READMEs for local testing.
+Arti, Image and Transcode each start at 0.1.0. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. These five targets are configured for independent releases. The latest stable immutable GitHub release carries the catalogue for all plugins. Until the first publication, use the plugin READMEs for local testing.
 
-Once an engine trusts the publisher and a signed catalogue is available, use that catalogue to select by plugin ID, compatible version, protocol and exact native target. For example, to review and install Image and later request an update for Image alone, run these commands on the intended instance.
+RustHost selects compatible stable versions by plugin ID, protocol and exact native target. For example, to review and install Image and later request an update for Image alone, run these commands on the intended instance.
 
 ```sh
 rusthost-engine source list
@@ -42,9 +42,9 @@ rusthost-engine plugin check-updates --source official
 rusthost-engine plugin update rusthost-image
 ```
 
-Checks and changes are operator initiated. Review the publisher, requested permissions and dependencies before approving. A new signing key requires confirmation for that source. Each plugin has its own tag and [release assets](https://github.com/csd113/RustHost-Plugins/releases). GitHub release order is irrelevant to selection.
+Checks and changes are operator initiated. Review the publisher, requested permissions and dependencies before approving. Each plugin has its own tag and [release assets](https://github.com/csd113/RustHost-Plugins/releases). The engine checks the pinned GitHub repository and Actions publisher, immutable release metadata, package size and SHA-256. Custom catalogues still require publisher signatures.
 
-For a signed offline file, compare its SHA-256 and size with a trusted receipt. Inspect it with `rusthost-engine package inspect FILE.rhp`, then use `rusthost-engine plugin install FILE.rhp` and confirm the full public key from an independent channel. Inspection alone does not authenticate it. Native programs run with the host account's privileges.
+For an offline file, verify its origin and SHA-256 separately before running `rusthost-engine package inspect FILE.rhp`. A local copy has no managed GitHub provenance. Only use `rusthost-engine plugin install FILE.rhp --trust-unverified` for an unsigned file you independently trust. Native programs run with the host account’s privileges.
 
 ## Development
 
@@ -70,7 +70,7 @@ A pull request validates plugins with changed code, dependencies or local inputs
 .github/scripts/affected.sh --base origin/main
 ```
 
-The required check also runs workflow and permission checks, tests the release scripts with a disposable key and verifies any committed catalogue. These checks run even with an empty plugin matrix. A manual run has a separate result.
+The required check also runs workflow and permission checks, rehearses two releases offline and checks the catalogue with RustHost’s package reader. These checks run even with an empty plugin matrix. A manual run has a separate result.
 
 CI checks each selected plugin on Linux x86-64 and every target in either list below. Only `release-targets` enables packaging. This example shows the two lists in a plugin's `Cargo.toml`.
 
@@ -80,7 +80,7 @@ check-targets = ["x86_64-pc-windows-msvc"]
 release-targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 ```
 
-Available targets are in [targets.json](.github/scripts/targets.json). The [release guide](.github/RELEASING.md) describes the independent `.rhp` builds, one owner review per tag and automated catalogue PR.
+Available targets are in [targets.json](.github/scripts/targets.json). The [release guide](.github/RELEASING.md) describes the independent `.rhp` builds, one owner review per tag and GitHub release attestations.
 
 ## License
 
