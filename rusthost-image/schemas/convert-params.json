@@ -1,0 +1,97 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "type": "string",
+      "enum": [
+        "webp",
+        "jpeg",
+        "png"
+      ],
+      "default": "webp"
+    },
+    "lossless": {
+      "type": "boolean",
+      "description": "WebP only. Defaults to true."
+    },
+    "quality": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Lossy WebP or JPEG only. Defaults to 85."
+    },
+    "background": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "description": "JPEG only. Red, green and blue for compositing transparent pixels."
+    },
+    "crop": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "rotate": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 270,
+      "enum": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "description": "Clockwise degrees after cropping."
+    },
+    "flip_horizontal": {
+      "type": "boolean"
+    },
+    "flip_vertical": {
+      "type": "boolean"
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    }
+  },
+  "required": []
+}

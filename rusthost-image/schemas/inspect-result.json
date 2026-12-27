@@ -1,0 +1,60 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "type": "string",
+      "enum": [
+        "webp",
+        "jpeg",
+        "png",
+        "tiff",
+        "bmp",
+        "heic",
+        "gif"
+      ]
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "alpha": {
+      "type": "boolean",
+      "description": "At least one pixel is not fully opaque."
+    },
+    "frames": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "play_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65535,
+      "description": "Complete cycles. Zero means infinite playback."
+    }
+  },
+  "required": [
+    "format",
+    "bytes",
+    "width",
+    "height",
+    "alpha",
+    "frames",
+    "duration_ms",
+    "play_count"
+  ]
+}

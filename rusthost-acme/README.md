@@ -14,7 +14,7 @@ Tracking issue: [#1](https://github.com/csd113/RustHost-Plugins/issues/1)
 
 ## Boundaries
 
-- RustHost core keeps HTTP/HTTPS serving, manual certificates, self-signed development certificates and Tor/Arti.
+- RustHost core keeps HTTP/HTTPS serving, manual certificates and self-signed development certificates. The optional [Arti plugin](../rusthost-arti/README.md) provides Tor hosting separately.
 - Manually configured certificates keep precedence over ACME.
 - A certificate that is still valid must remain in service if the plugin stops.
 

@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format"
+  ],
+  "properties": {
+    "format": {
+      "type": "string",
+      "enum": [
+        "opus",
+        "mp3",
+        "aac",
+        "flac",
+        "wav"
+      ]
+    },
+    "bitrate_kbps": {
+      "type": "integer",
+      "enum": [
+        96,
+        128,
+        160,
+        192,
+        256,
+        320
+      ]
+    }
+  }
+}
