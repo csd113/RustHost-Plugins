@@ -21,8 +21,43 @@ let mounted = false;
 const volume = join(root,'client-volume');
 let stage = 'check native engine', host, client, enabled = false;
 function check(ok) { if (!ok) throw Error(stage); }
+// Keep runner output independent of addresses, private paths and credentials.
+function installationSummary(raw) {
+  const phases = [
+    'Downloading the catalogue of official', 'Checking packages',
+    'Downloading rusthost-arti 0.1.2', 'Checking rusthost-arti 0.1.2',
+    'Install Tor onion service 0.1.2', 'Installing rusthost-arti 0.1.2',
+    'Testing rusthost-arti at startup',
+  ];
+  const codes = [
+    'source-failed','not-found','package-invalid','not-trusted','dependency',
+    'conflict','settings-invalid','invalid-arguments','not-approved','not-installed',
+    'incompatible','unavailable','limit-exceeded','timed-out','plugin-crashed','internal',
+  ];
+  const reasons = [
+    'no certificate authorities','no answer in time','invalid peer certificate',
+    'cannot connect','the request failed','the download stopped','no stable official',
+    'could not be saved','expected an immutable','does not match its catalogue',
+    'broken redirect','permission denied','no such file','file name too long',
+    'read-only file system','access is denied','invalid data','no space left',
+    'control socket','does not answer','not compatible','no compatible',
+    'could not be started','unexpected github api','does not match its catalogue',
+    'nothing was installed','timed out','unexpected answer','does not support',
+    'closed the connection','is not installed','returned an error','invalid response',
+    'could not be read','the file is larger','requires rusthost','failed to start','at startup','not a valid','too long','has no access',
+  ];
+  const message = raw.split('error: ').at(-1).toLowerCase();
+  const phase = phases.findLast(item => raw.includes(item)) ?? 'before progress';
+  const code = codes.find(item => message.includes('['+item+']')) ?? 'other';
+  const reason = reasons.find(item => message.includes(item)) ?? 'unclassified';
+  const http = message.match(/\b(api\.github\.com|github\.com|release-assets\.githubusercontent\.com) answered ([45]\d\d)\b/);
+  return {phase,code,reason,http:http ? http[1]+' '+http[2] : 'none'};
+}
 function exec(file, args, input, timeout = 120000) {
   const cmd = spawnSync(file, args, { ...options, encoding: 'utf8', input, timeout });
+  if (file === engine && args.includes('install')) {
+    console.log('Official installer', installationSummary(cmd.stderr + '\n' + cmd.stdout));
+  }
   if (cmd.status !== 0) {
     console.log('Command failed at',stage,'exit',cmd.status,'signal',cmd.signal);
     throw Error(stage);

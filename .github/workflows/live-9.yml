@@ -1,4 +1,4 @@
-name: Arti native static-site acceptance
+name: Arti Linux installer diagnostic
 on:
   push:
     branches: [rusthost-arti-0.1]
@@ -20,16 +20,6 @@ jobs:
             target: x86_64-unknown-linux-gnu
             client: a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7
             plugin: 1e64041722ed9e4d6d6dba5dbf7601614bbd8af80192b84b76dcdabba5658a83
-          - runner: macos-15-intel
-            platform: macos
-            target: x86_64-apple-darwin
-            client: 9c545d60f154ee33f84d293edb026af053a1ed4ef74a5d6a3d5f0b7e479c7ca1
-            plugin: 7cf5e9e40288eeea47bd128b6d6ca0483a2c66e9d6298a366055966264bf07df
-          - runner: windows-2025
-            platform: windows
-            target: x86_64-pc-windows-msvc
-            client: a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9
-            plugin: 339bff5ed744f29d0c53c4d13a0433c3379a0eca2345e70efba50acba6ce512a
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
