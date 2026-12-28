@@ -1,0 +1,55 @@
+name: Arti native static-site acceptance
+on:
+  push:
+    branches: [rusthost-arti-0.1]
+    paths: [.github/workflows/live-9.yml]
+permissions:
+  contents: read
+
+jobs:
+  static:
+    if: github.repository == 'csd113/RustHost-Plugins'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux
+            target: x86_64-unknown-linux-gnu
+            client: a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7
+            plugin: 1e64041722ed9e4d6d6dba5dbf7601614bbd8af80192b84b76dcdabba5658a83
+          - runner: macos-15-intel
+            platform: macos
+            target: x86_64-apple-darwin
+            client: 9c545d60f154ee33f84d293edb026af053a1ed4ef74a5d6a3d5f0b7e479c7ca1
+            plugin: 7cf5e9e40288eeea47bd128b6d6ca0483a2c66e9d6298a366055966264bf07df
+          - runner: windows-2025
+            platform: windows
+            target: x86_64-pc-windows-msvc
+            client: a604c095282582fb7a466a47c945715f0ea148cbe8bbfe71a070970c702dbbd9
+            plugin: 339bff5ed744f29d0c53c4d13a0433c3379a0eca2345e70efba50acba6ce512a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: csd113/RustHost
+          ref: ef4f337b83fe5e8ce44c17f13d8529428047afc7
+          path: engine
+          persist-credentials: false
+      - name: Build the exact engine revision
+        working-directory: engine
+        shell: bash
+        env:
+          CARGO_INCREMENTAL: 0
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: |
+          test "$(git rev-parse HEAD)" = ef4f337b83fe5e8ce44c17f13d8529428047afc7
+          rustup toolchain install
+          cargo build --locked --bin rusthost-engine
+      - name: Verify official Arti with an independent Tor client
+        timeout-minutes: 16
+        run: node .github/scripts/live-9.mjs ${{ matrix.platform }} ${{ matrix.target }} ${{ matrix.client }} ${{ matrix.plugin }}
