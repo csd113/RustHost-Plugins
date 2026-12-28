@@ -1,7 +1,7 @@
 format = 1
 id = "rusthost-arti"
 name = "Tor onion service"
-version = "0.1.0"
+version = "0.1.1"
 description = "Publish the public site as a Tor onion service, without a separate Tor installation"
 license = "MIT"
 homepage = "https://github.com/csd113/RustHost-Plugins/tree/main/rusthost-arti"

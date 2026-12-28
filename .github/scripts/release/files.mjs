@@ -52,7 +52,9 @@ function needles() {
     '/target/debug/', '/.cargo/registry/src/', '/.cargo/git/checkouts/', '/.rustup/toolchains/',
     '/AppData/Local/Temp/', '/Windows/Temp/', '/_work/', 'D:/a/', 'C:/a/', 'C:/actions-runner/'];
   const variants = new Set(roots.filter(Boolean).flatMap(root => {
-    const path = root.replaceAll('\\', '/');
+    // SQLite includes /tmp as a runtime default. Match paths below that
+    // public directory while retaining exact matches for private roots.
+    const path = root === '/tmp' ? '/tmp/' : root.replaceAll('\\', '/');
     return [path, path.toLowerCase(), path.toUpperCase()].flatMap(s => [s, s.replaceAll('/', '\\')]);
   }));
   for (const marker of [

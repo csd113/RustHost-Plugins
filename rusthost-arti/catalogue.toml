@@ -1,2 +1,2 @@
 [notes]
-"rusthost-arti 0.1.0" = "Host the public site as a Tor onion service with embedded Arti. The plugin uses site-ingress, reports bootstrap and connection status, and retains its private identity across restarts and disablement. Enabling it connects to Tor."
+"rusthost-arti 0.1.1" = "Host the public site as a Tor onion service with embedded Arti. The plugin uses site-ingress, reports bootstrap and connection status, and retains its private identity across restarts and disablement. Enabling it connects to Tor."

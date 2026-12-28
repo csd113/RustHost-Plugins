@@ -124,6 +124,21 @@ function packageFailures({ plan, receipt }) {
     '--target', wrong, '--out', 'wrong-target', '--binary', join('target/release', program(plan.id, target))]), /rejected/);
   assert.throws(() => licensed(text(join(plan.id, 'licenses/THIRD-PARTY.txt')), read('toml', text('Cargo.lock')),
     ['unknown@1']), /Missing notice/);
+  // SQLite embeds these fallback directories on Unix. Even when Node uses
+  // /tmp, names of files inside it must still fail the release scan.
+  const savedTemp = process.env.TMPDIR;
+  try {
+    process.env.TMPDIR = '/tmp';
+    writeFileSync('path-leak', '/var/tmp\0/usr/tmp\0/tmp\0');
+    fingerprint('path-leak', true);
+    for (const encoding of ['utf8', 'utf16le']) {
+      writeFileSync('path-leak', Buffer.from('/tmp/build/program.rs', encoding));
+      assert.throws(() => fingerprint('path-leak', true), /Private/);
+    }
+  } finally {
+    if (savedTemp === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = savedTemp;
+  }
   // Catch private material and paths split across scan blocks.
   writeFileSync('path-leak', '-----BEGIN PRIVATE KEY-----');
   assert.throws(() => fingerprint('path-leak', true), /Private/);
