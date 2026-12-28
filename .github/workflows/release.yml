@@ -79,6 +79,11 @@ jobs:
           PLAN: ${{ needs.prepare.outputs.plan }}
           TARGET: ${{ matrix.target }}
         run: |
+          # aws-lc-sys remaps __FILE__ from its own source root with clang.
+          # Its cl and clang-cl drivers skip this step on the same MSVC target.
+          if [[ "$PACKAGE" == rusthost-arti && "$TARGET" == x86_64-pc-windows-msvc ]]; then
+            export AWS_LC_SYS_CC=clang
+          fi
           cargo build --locked --release -p "$PACKAGE" --message-format=json-render-diagnostics >"$RUNNER_TEMP/build.jsonl"
           node .github/scripts/release/run.mjs native
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

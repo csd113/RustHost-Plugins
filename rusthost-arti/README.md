@@ -8,7 +8,7 @@ Once it is enabled, the same site that RustHost serves over HTTP is also availab
 
 ## Installation
 
-Arti 0.1.1 needs plugin protocol 1 and the `site-ingress` capability. Native checks cover macOS and Linux on ARM64 and x86-64, plus Windows x86-64 MSVC. Managed installation uses the [official GitHub release catalogue](../README.md#installing-and-updating-one-plugin) and verifies the immutable release and SHA-256.
+Arti 0.1.2 needs plugin protocol 1 and the `site-ingress` capability. Native checks cover macOS and Linux on ARM64 and x86-64, plus Windows x86-64 MSVC. Managed installation uses the [official GitHub release catalogue](../README.md#installing-and-updating-one-plugin) and verifies the immutable release and SHA-256.
 
 Run `rusthost-engine plugin check-updates --source official` and review `rusthost-engine plugin available`. Use `rusthost-engine tor install` only when ready to publish your site over Tor. Alternatively, use `rusthost-engine plugin install rusthost-arti --source official --no-enable` and review settings before `rusthost-engine plugin enable rusthost-arti`. Check again manually before requesting `rusthost-engine plugin update rusthost-arti`. Updates require operator approval.
 
@@ -17,7 +17,7 @@ A downloaded file installed offline has no managed GitHub provenance. Verify its
 To test locally, build the package as described in [Development](#development). Substitute your native filename below. The engine program ends in `.exe` on Windows.
 
 ```bash
-rusthost-engine plugin install ./rusthost-arti-0.1.1-aarch64-apple-darwin.rhp --trust-unverified --no-enable
+rusthost-engine plugin install ./rusthost-arti-0.1.2-aarch64-apple-darwin.rhp --trust-unverified --no-enable
 rusthost-engine plugin enable rusthost-arti
 ```
 

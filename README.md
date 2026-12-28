@@ -28,7 +28,7 @@ The SDK, installer reader and packer use the same pinned revision of the [RustHo
 
 ## Installing and updating one plugin
 
-The current package versions are Arti 0.1.1, Image 0.1.0 and Transcode 0.1.0. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. These five targets are configured for independent releases. The latest stable immutable GitHub release carries the catalogue for all plugins. Until the first publication, use the plugin READMEs for local testing.
+The current package versions are Arti 0.1.2, Image 0.1.0 and Transcode 0.1.0. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. These five targets are configured for independent releases. The latest stable immutable GitHub release carries the catalogue for all plugins. Until the first publication, use the plugin READMEs for local testing.
 
 RustHost selects compatible stable versions by plugin ID, protocol and exact native target. For example, to review and install Image and later request an update for Image alone, run these commands on the intended instance.
 

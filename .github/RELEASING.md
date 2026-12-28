@@ -2,7 +2,7 @@
 
 ## Release one plugin
 
-1. Review the plugin’s Cargo and manifest versions, `catalogue.toml` notes, distribution rights, notices and `package.metadata.ci.release-targets`. Once the owner authorizes publication, push the protected tag `<plugin-id>-v<version>` at the exact current `main` commit after its ordinary push CI passes. For example, Arti 0.1.1 uses `rusthost-arti-v0.1.1`. Release Arti, Image and Transcode independently.
+1. Review the plugin’s Cargo and manifest versions, `catalogue.toml` notes, distribution rights, notices and `package.metadata.ci.release-targets`. Once the owner authorizes publication, push the protected tag `<plugin-id>-v<version>` at the exact current `main` commit after its ordinary push CI passes. For example, Arti 0.1.2 uses `rusthost-arti-v0.1.2`. Release Arti, Image and Transcode independently.
 2. Review the [release run](workflows/release.yml) once. Check the tag, commit, target list, notes and package hashes. Approve the existing `release-signing` deployment only for that candidate. The name identifies the protected environment. No project key, password, repository variable, local release script or catalogue PR is needed.
 
 A branch dispatch rehearses packaging without publishing. Pull requests and ordinary CI never request release approval.
