@@ -66,7 +66,6 @@ jobs:
               ;;
             *)
               case "$SCOPE" in
-                arti-windows-privacy) args=(--package rusthost-arti) ;;
                 affected) args=(--base "$(git merge-base origin/main HEAD)") ;;
                 all) args=(--all) ;;
                 *) args=(--package "$SCOPE") ;;
@@ -74,11 +73,6 @@ jobs:
               ;;
           esac
           matrix=$(.github/scripts/affected.sh "${args[@]}")
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$SCOPE" == arti-windows-privacy ]]; then
-            [[ "$GITHUB_REF" == refs/heads/rusthost-arti-0.1 ]] || exit 1
-            matrix=$(jq -ce '{include: [.include[] | select(.target == "x86_64-pc-windows-msvc")]} |
-              select(.include | length == 1)' <<<"$matrix")
-          fi
           jq -e 'type == "object" and (.include | type == "array") and
             all(.include[]; (.package | startswith("rusthost-")) and
             (.target | type == "string") and (.runner | type == "string"))' <<<"$matrix" >/dev/null
@@ -146,31 +140,6 @@ jobs:
           package: ${{ matrix.package }}
           target: ${{ matrix.target }}
           cache-key: ${{ matrix.cache-key }}
-
-  # Manual diagnostic only. Never upload the binary or the compiler output.
-  windows-privacy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/rusthost-arti-0.1' && inputs.scope == 'arti-windows-privacy'
-    runs-on: windows-2025
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: .github/scripts/toolchain.sh x86_64-pc-windows-msvc
-      - name: Classify Arti release scan matches
-        run: |
-          set -euo pipefail
-          export TARGET=x86_64-pc-windows-msvc PACKAGE=rusthost-arti
-          # aws-lc-sys remaps __FILE__ from its own source root with clang.
-          # Its cl and clang-cl drivers skip this step on the same MSVC target.
-          if [[ "$PACKAGE" == rusthost-arti && "$TARGET" == x86_64-pc-windows-msvc ]]; then
-            export AWS_LC_SYS_CC=clang
-          fi
-          cargo build --locked --release -p "$PACKAGE" --message-format=json-render-diagnostics >"$RUNNER_TEMP/build.jsonl" 2>"$RUNNER_TEMP/compiler.log"
-          node .github/scripts/tests/windows-privacy.mjs
 
   # The one check to require. Manual runs report under another name, so a manual
   # run of one package cannot stand in for a pull request's own result.
