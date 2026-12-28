@@ -14,6 +14,9 @@ function compilerEvidence(bytes) {
     if (bytes.includes(registry.replaceAll('\\', '/'))) categories.add('forward prefix');
     if (bytes.includes(registry.replaceAll('\\', '\\\\'))) categories.add('escaped prefix');
   }
+  if (bytes.includes('\\Users\\')) categories.add('user prefix');
+  if (bytes.includes('\\.cargo\\')) categories.add('cargo directory');
+  if (bytes.includes('\\.rustup\\')) categories.add('toolchain directory');
   const program = bytes.toString('latin1').toLowerCase();
   if (/cargo[\\/]index[^\0]{1,80}[\\/]aws-lc-sys-/.test(program)) categories.add('registry-relative references');
   for (const subdir of readdirSync('target/release/build')) {
@@ -21,6 +24,10 @@ function compilerEvidence(bytes) {
     const report = join('target/release/build', subdir, 'output');
     if (!existsSync(report)) continue;
     const details = readFileSync(report, 'utf8');
+    categories.add('AWS-LC build report found');
+    if (details.includes('clang')) categories.add('clang mentioned');
+    if (details.includes('CMake')) categories.add('CMake mentioned');
+    if (details.includes('Using flag: -ffile-prefix-map')) categories.add('native prefix map applied');
     if (details.includes('clang-cl')) categories.add('clang-cl selected');
     if (flags && details.includes(flags)) categories.add('flags forwarded');
     if (details.includes('-ffile-prefix-map=')) categories.add('mapping requested');

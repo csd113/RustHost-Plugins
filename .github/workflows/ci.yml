@@ -164,21 +164,13 @@ jobs:
         run: |
           set -euo pipefail
           export TARGET=x86_64-pc-windows-msvc PACKAGE=rusthost-arti
-          # A clean runner has no registry until Cargo fetches the locked sources.
-          cargo fetch --locked --target "$TARGET" 2>"$RUNNER_TEMP/fetch.log" || { echo "Fetch failed"; exit 1; }
-          export CC_ENABLE_DEBUG_OUTPUT=1
-          # aws-lc-sys skips __FILE__ remapping in cl driver mode. Keep
-          # dependency filenames for diagnostics without the registry root.
+          # aws-lc-sys remaps __FILE__ from its own source root with clang.
+          # Its cl and clang-cl drivers skip this step on the same MSVC target.
           if [[ "$PACKAGE" == rusthost-arti && "$TARGET" == x86_64-pc-windows-msvc ]]; then
-            registry=$(cygpath -aw "${CARGO_HOME:-$HOME/.cargo}/registry/src")
-            [[ -d "$registry" && "$registry" != *[[:space:]]* ]] || { echo "Registry unavailable"; exit 1; }
-            # The build script echoes explicit compiler flags in Cargo warnings.
-            printf '::add-mask::%s\n' "$registry"
-            export AWS_LC_SYS_CC=clang-cl
-            export AWS_LC_SYS_CFLAGS="-clang:-ffile-prefix-map=$registry=cargo"
+            export AWS_LC_SYS_CC=clang
           fi
           cargo build --locked --release -p "$PACKAGE" --message-format=json-render-diagnostics >"$RUNNER_TEMP/build.jsonl" 2>"$RUNNER_TEMP/compiler.log"
-          DIAG_REGISTRY="$registry" node .github/scripts/tests/windows-privacy.mjs
+          node .github/scripts/tests/windows-privacy.mjs
 
   # The one check to require. Manual runs report under another name, so a manual
   # run of one package cannot stand in for a pull request's own result.
