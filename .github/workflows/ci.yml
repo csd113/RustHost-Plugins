@@ -164,12 +164,14 @@ jobs:
         run: |
           set -euo pipefail
           export TARGET=x86_64-pc-windows-msvc PACKAGE=rusthost-arti
+          # A clean runner has no registry until Cargo fetches the locked sources.
+          cargo fetch --locked --target "$TARGET" 2>"$RUNNER_TEMP/fetch.log" || { echo "Fetch failed"; exit 1; }
           export CC_ENABLE_DEBUG_OUTPUT=1
           # aws-lc-sys skips __FILE__ remapping in cl driver mode. Keep
           # dependency filenames for diagnostics without the registry root.
           if [[ "$PACKAGE" == rusthost-arti && "$TARGET" == x86_64-pc-windows-msvc ]]; then
             registry=$(cygpath -aw "${CARGO_HOME:-$HOME/.cargo}/registry/src")
-            [[ -d "$registry" && "$registry" != *[[:space:]]* ]] || exit 1
+            [[ -d "$registry" && "$registry" != *[[:space:]]* ]] || { echo "Registry unavailable"; exit 1; }
             # The build script echoes explicit compiler flags in Cargo warnings.
             printf '::add-mask::%s\n' "$registry"
             export AWS_LC_SYS_CC=clang-cl
