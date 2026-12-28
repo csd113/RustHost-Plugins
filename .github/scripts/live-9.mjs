@@ -56,7 +56,7 @@ function installationSummary(raw) {
 function exec(file, args, input, timeout = 120000) {
   const cmd = spawnSync(file, args, { ...options, encoding: 'utf8', input, timeout });
   if (file === engine && args.includes('install')) {
-    console.log('Official installer', installationSummary(cmd.stderr + '\n' + cmd.stdout));
+    console.log('Offline installer', installationSummary(cmd.stderr + '\n' + cmd.stdout));
   }
   if (cmd.status !== 0) {
     console.log('Command failed at',stage,'exit',cmd.status,'signal',cmd.signal);
@@ -122,13 +122,22 @@ try {
     try { if (local(37241,'/ready').endsWith('200')) break; } catch { /* startup */ }
   }
   localProof();
-  stage = 'verified official installation';
-  cli('tor','install','--no-enable','--yes');
-  stage = 'match installed Arti binary and publisher';
+  stage = 'inspect independently attested offline package';
+  check(platform === 'linux' && target === 'x86_64-unknown-linux-gnu');
+  const file = join(process.env.LIVE9_PACKAGE_DIR,'rusthost-arti-0.1.2-x86_64-unknown-linux-gnu.rhp');
+  check(sha(file) === 'b2392c8f85affea2d6477db62a01a132b71a78d32614d72fcfef10674fa95c95');
+  const report = cli('package','inspect',file);
+  check(report.includes('Tor onion service 0.1.2 (rusthost-arti)'));
+  check(report.includes('x86_64-unknown-linux-gnu') && report.includes('Host service site-ingress'));
+  check(report.includes('7bbf2c26cb349a16c745fd6dec90a6d783887faca9c28d64913b08e7cc331ca1'));
+  console.log('Verified release package passed inspection for Linux x86-64');
+  stage = 'explicit offline installation';
+  cli('plugin','install',file,'--no-enable','--trust-unverified','--yes');
+  stage = 'match installed binary';
   const installed = join(data,'plugins','rusthost-arti','package','bin','rusthost-arti'+ext);
   check(sha(installed) === pluginSHA);
-  check(cli('plugin','show','rusthost-arti').includes('immutable GitHub release'));
-  console.log('Arti 0.1.2 official executable SHA-256 matched',pluginSHA);
+  check(cli('plugin','show','rusthost-arti').includes('Tor onion service 0.1.2 (rusthost-arti)'));
+  console.log('Arti 0.1.2 offline executable SHA-256 matched',pluginSHA);
   stage = 'enable Arti';
   cli('plugin','enable','rusthost-arti');
   enabled = true;

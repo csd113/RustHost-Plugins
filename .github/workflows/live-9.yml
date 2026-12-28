@@ -1,10 +1,11 @@
-name: Arti Linux installer diagnostic
+name: Arti Linux verified offline hosting
 on:
   push:
     branches: [rusthost-arti-0.1]
     paths: [.github/workflows/live-9.yml]
 permissions:
   contents: read
+  attestations: read
 
 jobs:
   static:
@@ -40,6 +41,37 @@ jobs:
           test "$(git rev-parse HEAD)" = ef4f337b83fe5e8ce44c17f13d8529428047afc7
           rustup toolchain install
           cargo build --locked --bin rusthost-engine
-      - name: Verify official Arti with an independent Tor client
+      - name: Verify the immutable Linux package before offline import
+        shell: bash
+        env:
+          GH_REPO: csd113/RustHost-Plugins
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          parent="$HOME/Downloads/GitHub/codex-scratch/RustHost-Plugins"
+          mkdir -p "$parent"
+          work=$(mktemp -d "$parent/Arti9-release.XXXXXX")
+          echo "LIVE9_PACKAGE_DIR=$work" >> "$GITHUB_ENV"
+          tag=rusthost-arti-v0.1.2
+          asset=rusthost-arti-0.1.2-x86_64-unknown-linux-gnu.rhp
+          archive_sha=b2392c8f85affea2d6477db62a01a132b71a78d32614d72fcfef10674fa95c95
+          binary_sha=1e64041722ed9e4d6d6dba5dbf7601614bbd8af80192b84b76dcdabba5658a83
+          test "$(gh release view "$tag" --json databaseId,isImmutable,isDraft,isPrerelease --jq 'select(.isImmutable and (.isDraft|not) and (.isPrerelease|not)) | .databaseId')" = 500393481
+          gh release verify "$tag"
+          gh release download "$tag" --pattern "$asset" --dir "$work"
+          cd "$work"
+          gh release verify-asset "$tag" "$asset"
+          printf '%s  %s\n' "$archive_sha" "$asset" | shasum -a 256 -c -
+          test "$(unzip -p "$asset" bin/rusthost-arti | shasum -a 256 | cut -d' ' -f1)" = "$binary_sha"
+      - name: Check the verified offline release with an independent Tor client
         timeout-minutes: 16
         run: node .github/scripts/live-9.mjs ${{ matrix.platform }} ${{ matrix.target }} ${{ matrix.client }} ${{ matrix.plugin }}
+      - name: Remove the downloaded package
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${LIVE9_PACKAGE_DIR:-}" == "$HOME/Downloads/GitHub/codex-scratch/RustHost-Plugins/Arti9-release."?????? ]]; then
+            rm -f -- "$LIVE9_PACKAGE_DIR/rusthost-arti-0.1.2-x86_64-unknown-linux-gnu.rhp"
+            rmdir "$LIVE9_PACKAGE_DIR"
+          fi
