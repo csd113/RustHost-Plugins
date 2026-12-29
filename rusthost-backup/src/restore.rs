@@ -2,6 +2,7 @@
 //! check the result, and only then exchange the two.
 
 use std::{
+    collections::BTreeSet,
     fs::{self, File},
     io,
     mem::DropGuard,
@@ -19,14 +20,17 @@ use crate::{
     api::{
         Extra, Kind, Manifest, NoArgs, Preview, Recovered, Recovery, Restore, Restored, Secrets,
     },
-    archive::{self, Contents, DEV_TLS, Item, MANUAL_CERT, MANUAL_KEY},
+    archive::{self, Contents, DEV_TLS, Item, MANUAL_CERT, MANUAL_KEY, fits_windows},
     create::check_app,
     database::{self, now, stamp},
     failed,
     instance::{BACKUPS, Config, DEPLOYMENT, Deployment, Instance, SETTINGS, owner},
     internal, refuse,
-    storage::{self, free_name, has_content, plain, private_dir, private_file, read_text},
+    storage::{
+        self, free_name, has_content, overlap, plain, private_dir, private_file, read_text, resolve,
+    },
     swap::{self, Journal, Swap},
+    unavailable,
 };
 
 /// Below the plugin's state.
@@ -57,11 +61,10 @@ struct Plan {
 }
 
 impl Plan {
-    /// `units` are the parts in the archive, if they are known already.
     fn new(
         at: &Instance,
         manifest: &Manifest,
-        units: &[&str],
+        units: &BTreeSet<String>,
         include: &[Extra],
         config: &Config,
     ) -> Result<Self> {
@@ -107,7 +110,7 @@ impl Plan {
                     refuse("set [tls.manual_cert] first, or include the settings as well")
                 })
             };
-            let live = match *unit {
+            let live = match unit.as_str() {
                 MANUAL_CERT => {
                     let [cert, _] = manual()?;
                     cert
@@ -124,7 +127,7 @@ impl Plan {
                     if !is_installed("rusthost-arti") {
                         return Err(refuse("install the Arti plugin before its identity"));
                     }
-                    (*unit).to_owned()
+                    unit.clone()
                 }
                 _ if let Some(id) = unit
                     .strip_prefix("plugins/")
@@ -133,13 +136,14 @@ impl Plan {
                     if !is_installed(id) {
                         continue;
                     }
-                    (*unit).to_owned()
+                    unit.clone()
                 }
-                DEV_TLS | SETTINGS => (*unit).to_owned(),
+                DEV_TLS | SETTINGS => unit.clone(),
                 _ => continue,
             };
-            moves.push(((*unit).to_owned(), live));
+            moves.push((unit.clone(), live));
         }
+        check_places(at, &moves)?;
         let mut replaces = Vec::new();
         for (_, live) in &moves {
             if has_content(&at.data.join(live))
@@ -166,11 +170,41 @@ impl Plan {
     }
 }
 
+/// Every part is exchanged on its own, so no place may be inside another one,
+/// or be something that the exchange itself needs.
+fn check_places(at: &Instance, moves: &[(String, String)]) -> Result<()> {
+    let own = format!("plugins/{}/state", env!("CARGO_PKG_NAME"));
+    let place = |name: &str| {
+        resolve(&at.data.join(name)).map_err(failed("The current data cannot be replaced"))
+    };
+    let mut taken = Vec::new();
+    for name in [BACKUPS, "runtime/app", &own] {
+        taken.push((name, place(name)?));
+    }
+    for (_, live) in moves {
+        let path = place(live)?;
+        if let Some((other, _)) = taken.iter().find(|(_, other)| overlap(other, &path)) {
+            return Err(refuse(format!(
+                "nothing was changed, because `{live}` and `{other}` in the data folder overlap; \
+                 give the site and each file of [tls.manual_cert] a place of its own in \
+                 settings.toml, or restore without that part"
+            )));
+        }
+        taken.push((live, path));
+    }
+    Ok(())
+}
+
 /// An archive that was read to its end, and what it would replace here.
 struct Checked {
     contents: Contents,
     plan: Plan,
     confirmation: String,
+}
+
+/// The settings that count after the restore.
+fn config(at: &Instance, restored: Option<&str>) -> Result<Config> {
+    restored.map_or_else(|| at.config(), Config::parse)
 }
 
 /// `staged` has the wanted settings of the server, if there are any.
@@ -188,12 +222,9 @@ fn check(at: &Instance, contents: Contents, include: &[Extra], staged: &Path) ->
             return Err(refuse(format!("the archive has no {kind}")));
         }
     }
-    let config = match read_text(&staged.join(SETTINGS), "The restored settings")? {
-        Some(text) => Config::parse(&text)?,
-        None => at.config()?,
-    };
-    let units: Vec<_> = contents.units.iter().map(String::as_str).collect();
-    let mut plan = Plan::new(at, &contents.manifest, &units, include, &config)?;
+    let settings = read_text(&staged.join(SETTINGS), "The restored settings")?;
+    let config = config(at, settings.as_deref())?;
+    let mut plan = Plan::new(at, &contents.manifest, &contents.units, include, &config)?;
     if contents
         .manifest
         .sensitive
@@ -223,8 +254,11 @@ pub fn preview(call: &Call, args: &Restore) -> Result<Preview> {
     at.check_settled()?;
     let work = call.work_dir()?;
     let contents = archive::read(call, &path, "Verifying", &mut |item| {
-        if item.name == SETTINGS && is_wanted(SETTINGS, &args.include) {
-            return unpack(&work, item).map(Some);
+        if is_wanted(item.unit, &args.include) {
+            check_name(item.name)?;
+            if item.name == SETTINGS {
+                return unpack(&work, item).map(Some);
+            }
         }
         Ok(None)
     })?;
@@ -239,20 +273,39 @@ pub fn preview(call: &Call, args: &Restore) -> Result<Preview> {
     })
 }
 
+/// Say what is wrong with a name, instead of calling the archive damaged.
+fn check_name(name: &str) -> Result<()> {
+    if cfg!(windows) && !fits_windows(name) {
+        return Err(incompatible(format!(
+            "Windows cannot store a file with the name `{name}`; restore this archive on \
+             another system, or rename the file there and make a new one"
+        )));
+    }
+    Ok(())
+}
+
 /// Site files get the usual permissions, and everything else is private.
 fn unpack(staged: &Path, item: &Item<'_>) -> Result<File> {
-    let unwritable = failed("A file could not be restored");
+    check_name(item.name)?;
     let path = staged.join(item.name);
     let folder = path.parent().unwrap_or(staged);
-    if item.unit == "site" {
-        fs::create_dir_all(folder)
-            .and_then(|()| File::create_new(&path))
-            .map_err(unwritable)
+    let file = if item.unit == "site" {
+        fs::create_dir_all(folder).and_then(|()| File::create_new(&path))
     } else {
-        private_dir(folder)
-            .and_then(|()| private_file(&path))
-            .map_err(unwritable)
-    }
+        private_dir(folder).and_then(|()| private_file(&path))
+    };
+    file.map_err(|error| match error.kind() {
+        // The folder was empty, and no name is twice in an archive.
+        io::ErrorKind::AlreadyExists => incompatible(format!(
+            "this disk cannot tell the name `{}` from that of another file in the archive",
+            item.name
+        )),
+        io::ErrorKind::InvalidFilename => incompatible(format!(
+            "this disk cannot store a file with the name `{}`",
+            item.name
+        )),
+        _ => failed("A file could not be restored")(error),
+    })
 }
 
 /// Check the unpacked files as `RustHost` will need them. Returns the text of
@@ -324,7 +377,9 @@ pub fn restore(call: &Call, args: &Restore) -> Result<Restored> {
     let at = Instance::open(call)?;
     let _lock = storage::lock(&at.state)?;
     let path = at.archive(call, &args.archive)?;
-    at.require_stopped()?;
+    // Replaced data goes there, also with another destination.
+    at.own_backups()?;
+    let _stopped = at.require_stopped()?;
     at.check_settled()?;
     let unconfirmed = |plan: &Plan| {
         refuse(format!(
@@ -332,12 +387,22 @@ pub fn restore(call: &Call, args: &Restore) -> Result<Restored> {
             plan.replaces.join(", ")
         ))
     };
-    if args.confirm.is_none() {
-        // Do not unpack everything first only to say this.
-        let plan = Plan::new(&at, &archive::manifest(&path)?, &[], &[], &at.config()?)?;
-        if !plan.replaces.is_empty() {
-            return Err(unconfirmed(&plan));
-        }
+    // Do not unpack everything first only to refuse it.
+    let outline = archive::outline(call, &path)?;
+    let settings = outline
+        .settings
+        .as_deref()
+        .filter(|_| is_wanted(SETTINGS, &args.include));
+    let config = config(&at, settings)?;
+    let plan = Plan::new(
+        &at,
+        &outline.manifest,
+        &outline.units,
+        &args.include,
+        &config,
+    )?;
+    if args.confirm.is_none() && !plan.replaces.is_empty() {
+        return Err(unconfirmed(&plan));
     }
 
     let unusable = failed("The files could not be restored");
@@ -346,7 +411,12 @@ pub fn restore(call: &Call, args: &Restore) -> Result<Restored> {
     private_dir(&staged).map_err(&unusable)?;
     let size = fs::metadata(&path).map_err(&unusable)?.len();
     storage::require_space(&staged, size)?;
-    let staged = DropGuard::new(staged, |path: PathBuf| drop(storage::remove_dir(&path)));
+    let staged = DropGuard::new(staged, |path: PathBuf| {
+        // What is left tells a recovery how far the exchange came.
+        if !at.needs_recovery() {
+            drop(storage::remove_dir(&path));
+        }
+    });
     let contents = archive::read(call, &path, "Unpacking", &mut |item| {
         if is_wanted(item.unit, &args.include) {
             return unpack(&staged, item).map(Some);
@@ -383,21 +453,17 @@ pub fn restore(call: &Call, args: &Restore) -> Result<Restored> {
     })
     .map_err(&unusable)?;
     let journal = journal(&at, &found.plan, &staged, &aside)?;
+    // Unpacking can take hours. This also notices that the caller has ended,
+    // and with it the lock that it may have held.
     call.check_cancelled()?;
+    let _still_stopped = at.require_stopped()?;
+    at.check_settled()?;
     // Data alone does not change which application is installed.
     let record = match found.contents.manifest.kind {
         Kind::AppData => journal.record.as_deref(),
         Kind::Static | Kind::App => record.as_deref(),
     };
     exchange(&at, &journal, record)?;
-    // The old record is of use only together with what else was set aside.
-    if let Some(text) = &journal.record
-        && plain(&at.data.join(&aside)).is_ok_and(|found| found.is_some())
-    {
-        storage::replace(&at.data.join(&aside).join("deployment.toml"), text).map_err(failed(
-            "The site is restored, but its old record was not kept",
-        ))?;
-    }
     Ok(Restored {
         files: found.contents.files,
         replaced: at.data.join(&aside).exists().then_some(aside),
@@ -431,10 +497,19 @@ fn journal(at: &Instance, plan: &Plan, staged: &Path, aside: &str) -> Result<Jou
 /// From the first change to the last. Not interrupted by a cancellation.
 fn exchange(at: &Instance, journal: &Journal, record: Option<&str>) -> Result<()> {
     let path = at.journal();
-    let result = journal
+    let swapped = journal
         .begin(&at.data, &path)
-        .and_then(|()| journal.exchange(&at.data))
-        .and_then(|()| Journal::commit(&at.data, &path, record));
+        .and_then(|()| journal.exchange(&at.data, record));
+    // Neither the rest nor the way back may happen under a running server. It
+    // keeps the site closed until then.
+    let _stopped = at.require_stopped().map_err(|error| {
+        unavailable(format!(
+            "the restore is not complete and the site stays closed; stop RustHost and run \
+             rusthost-backup.recover ({})",
+            error.message
+        ))
+    })?;
+    let result = swapped.and_then(|()| Journal::commit(&at.data, &path, record));
     let Err(error) = result else {
         return Ok(());
     };
@@ -444,6 +519,8 @@ fn exchange(at: &Instance, journal: &Journal, record: Option<&str>) -> Result<()
         Ok(_) => Err(failed("Nothing was changed, because the restore failed")(
             error,
         )),
+        // Still only the journal. A later `recover` finds nothing to undo.
+        Err(_) if journal.is_complete(&at.data).is_ok_and(|complete| complete) => Ok(()),
         Err(_second) => Err(failed(
             "The restore failed and could not be undone; correct the cause and run \
              rusthost-backup.recover",
@@ -454,9 +531,14 @@ fn exchange(at: &Instance, journal: &Journal, record: Option<&str>) -> Result<()
 pub fn recover(call: &Call, _args: &NoArgs) -> Result<Recovered> {
     let at = Instance::open(call)?;
     let _lock = storage::lock(&at.state)?;
-    if at.needs_recovery() {
-        at.require_stopped()?;
-    }
+    let _stopped = if at.needs_recovery() {
+        let stopped = at.require_stopped()?;
+        at.check_unchanged()?;
+        call.check_cancelled()?;
+        stopped
+    } else {
+        None
+    };
     let outcome = match swap::recover(&at.data, &at.journal())
         .map_err(failed("The interrupted restore could not be undone"))?
     {

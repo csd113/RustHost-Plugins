@@ -193,7 +193,6 @@ fn add_identity(
         plan.add(DEV_TLS, Source::File(own));
     }
     if include.contains(&Sensitive::OnionIdentity) {
-        at.require_stopped()?;
         let unit = Instance::onion_unit();
         let state = at.data.join(&unit);
         require(&state, "there is no onion identity")?;
@@ -221,7 +220,7 @@ fn snapshot(call: &Call, folder: &Path, work: &Path) -> Result<bool> {
         let mut is_complete = true;
         database::check(&copy, &mut |id, size| {
             call.check_cancelled()?;
-            is_complete = is_complete && keep_upload(folder, id, size, &uploads.join(id))?;
+            is_complete = is_complete && keep_upload(call, folder, id, size, &uploads.join(id))?;
             Ok(())
         })?;
         if is_complete {
@@ -233,7 +232,7 @@ fn snapshot(call: &Call, folder: &Path, work: &Path) -> Result<bool> {
     ))
 }
 
-fn keep_upload(folder: &Path, id: &str, size: u64, to: &Path) -> Result<bool> {
+fn keep_upload(call: &Call, folder: &Path, id: &str, size: u64, to: &Path) -> Result<bool> {
     let stored = folder.join("files").join(id);
     let incoming = folder.join("files/incoming").join(id);
     // It may move from one place to the other between two looks.
@@ -245,9 +244,14 @@ fn keep_upload(folder: &Path, id: &str, size: u64, to: &Path) -> Result<bool> {
         if !found.is_file() || found.len() != size {
             return Err(refuse("an upload is damaged"));
         }
-        // Not every filesystem has second names.
-        match fs::hard_link(path, to).or_else(|_error| fs::copy(path, to).map(drop)) {
+        match fs::hard_link(path, to) {
             Ok(()) => return Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            // Not every filesystem has second names.
+            Err(_) => {}
+        }
+        match File::open(path) {
+            Ok(from) => return storage::copy(call, from, to, size).map(|()| true),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(unusable(error)),
         }
@@ -297,6 +301,8 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     let _lock = storage::lock(&at.state)?;
     at.check_settled()?;
     let destination = at.destination(call)?;
+    let has_identity = args.include.contains(&Sensitive::OnionIdentity);
+    let _stopped = has_identity.then(|| at.require_stopped()).transpose()?;
     let mut plan = plan(&at, args)?;
 
     let work = at.state.join("work");
@@ -353,7 +359,12 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     let meter = Meter::new(call, "Writing the archive", total);
     let mut writer = Writer::new(out, sums, &plan.manifest, meter)?;
     let mut skipped = 0_u64;
+    let identity = format!("{}/", Instance::onion_unit());
     let links = files(&plan, &mut |name, found| {
+        if name.starts_with(&identity) {
+            // The Arti plugin changes its state while it runs.
+            at.require_stopped()?;
+        }
         let path = match found {
             Found::Text(text) => return writer.text(name, text),
             Found::File(path) => path,
@@ -379,12 +390,15 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     call.check_cancelled()?;
     // The code in the site may have been replaced in the meantime.
     at.check_settled()?;
+    let _still_stopped = has_identity.then(|| at.require_stopped()).transpose()?;
     if plan.manifest.kind != Kind::AppData && at.record()? != record(&plan) {
         return Err(unavailable("the site changed during the backup; try again"));
     }
     let name = format!("{}-{}", plan.label, stamp(&plan.manifest.created));
     let name = archive::publish(&partial, &destination, &name)?;
-    storage::sync_parent(&partial).map_err(failed("The archive could not be written"))?;
+    storage::sync_parent(&partial).map_err(failed(
+        "The archive is complete, but it may not survive a power failure",
+    ))?;
     Ok(Created {
         archive: name,
         bytes,

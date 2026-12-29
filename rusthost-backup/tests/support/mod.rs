@@ -21,6 +21,9 @@ use serde_json::{Map, Value, json};
 
 pub type Test<T = ()> = Result<T, Box<dyn Error>>;
 
+/// What to do when a stage begins, and whether to cancel the job after it.
+type Meanwhile<'a> = (&'a str, &'a dyn Fn() -> Test<bool>);
+
 pub struct Data {
     temp: tempfile::TempDir,
 }
@@ -72,7 +75,19 @@ impl Data {
         operation: &str,
         args: Value,
     ) -> Test<Result<Value, CallError>> {
-        self.run(operation, args, "", Some(stage))
+        self.run(operation, args, "", Some((stage, &|| Ok(true))))
+    }
+
+    /// Do something else as soon as the job reports a stage.
+    #[cfg(unix)]
+    pub fn call_while(
+        &self,
+        (stage, change): (&str, &dyn Fn() -> Test),
+        operation: &str,
+        args: Value,
+    ) -> Test<Result<Value, CallError>> {
+        let change = || change().map(|()| false);
+        self.run(operation, args, "", Some((stage, &change)))
     }
 
     pub fn create(&self, args: Value) -> Test<String> {
@@ -92,8 +107,14 @@ impl Data {
         operation: &str,
         args: Value,
         destination: &str,
-        cancel_at: Option<&str>,
+        meanwhile: Option<Meanwhile<'_>>,
     ) -> Test<Result<Value, CallError>> {
+        // As the command line does during a call to a stopped instance.
+        self.write("runtime/instance.lock", "")?;
+        let host = fs::File::open(self.path("runtime/instance.lock"))?;
+        // Waits, because a program that another test starts at the same moment
+        // can hold the lock of an earlier call until it runs.
+        host.lock()?;
         let job = tempfile::tempdir()?;
         fs::create_dir(job.path().join("work"))?;
         let mut child = Command::new(env!("CARGO_BIN_EXE_rusthost-backup"))
@@ -139,7 +160,10 @@ impl Data {
         let reply = loop {
             match framing::read(&mut output)? {
                 Some(PluginMessage::Progress(progress)) => {
-                    if cancel_at == Some(progress.stage.as_str()) {
+                    if let Some((stage, act)) = meanwhile
+                        && stage == progress.stage
+                        && act()?
+                    {
                         send(&HostMessage::Cancel(Cancel { call: 1 }))?;
                     }
                 }

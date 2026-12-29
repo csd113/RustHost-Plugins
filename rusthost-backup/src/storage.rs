@@ -3,7 +3,7 @@
 use std::{
     fs::{self, DirBuilder, File, Metadata, OpenOptions},
     io::{self, Read as _, Write as _},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -13,7 +13,9 @@ use rusthost_plugin::protocol::{CallError, code};
 
 use crate::{Result, failed, refuse, unavailable};
 
-const MAX_TEXT: u64 = 1024 * 1024;
+pub const MAX_TEXT: u64 = 1024 * 1024;
+/// Copied between two looks at a cancellation.
+const COPIED: usize = 256 * 1024;
 /// As deep as `RustHost` looks into a site.
 const MAX_DEPTH: u32 = 64;
 
@@ -117,6 +119,34 @@ pub fn has_content(path: &Path) -> io::Result<bool> {
     }
 }
 
+/// A path without links, also if its end does not exist yet.
+pub fn resolve(path: &Path) -> io::Result<PathBuf> {
+    for ancestor in path.ancestors() {
+        match ancestor.canonicalize() {
+            Ok(found) => {
+                let rest = path.strip_prefix(ancestor).map_err(io::Error::other)?;
+                return Ok(found.join(rest));
+            }
+            // A link that leads nowhere is not a free place.
+            Err(error)
+                if error.kind() == io::ErrorKind::NotFound
+                    && fs::symlink_metadata(ancestor)
+                        .is_err_and(|error| error.kind() == io::ErrorKind::NotFound) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::ErrorKind::NotFound.into())
+}
+
+/// Whether one of two resolved paths is, or is inside, the other. Names that
+/// differ only in case may be the same one.
+pub fn overlap(a: &Path, b: &Path) -> bool {
+    let folded = |part: Component<'_>| part.as_os_str().to_string_lossy().to_lowercase();
+    a.components()
+        .zip(b.components())
+        .all(|(a, b)| a == b || folded(a) == folded(b))
+}
+
 /// Open a regular file without following a link, and count its names.
 pub fn open_regular(path: &Path) -> io::Result<Option<(File, Metadata, u64)>> {
     if !fs::symlink_metadata(path)?.is_file() {
@@ -200,6 +230,33 @@ pub fn require_space(folder: &Path, needed: u64) -> Result<()> {
     Ok(())
 }
 
+/// Copy a file of a known size, for a filesystem without second names.
+pub fn copy(call: &Call, from: File, to: &Path, size: u64) -> Result<()> {
+    let unwritable = failed("A file could not be copied");
+    if let Some(folder) = to.parent() {
+        require_space(folder, size)?;
+    }
+    let mut out = private_file(to).map_err(&unwritable)?;
+    // One byte too many shows that the file grew.
+    let mut from = from.take(size.saturating_add(1));
+    let mut buffer = vec![0; COPIED];
+    let mut copied = 0_u64;
+    loop {
+        call.check_cancelled()?;
+        let count = from.read(&mut buffer).map_err(&unwritable)?;
+        if count == 0 {
+            break;
+        }
+        out.write_all(buffer.get(..count).unwrap_or_default())
+            .map_err(&unwritable)?;
+        copied = copied.saturating_add(u64::try_from(count).unwrap_or(u64::MAX));
+    }
+    if copied != size {
+        return Err(unavailable("a file changed while it was read; try again"));
+    }
+    Ok(())
+}
+
 /// Whole seconds since 1970.
 pub fn modified(metadata: &Metadata) -> u64 {
     metadata
@@ -251,22 +308,31 @@ fn walk_in(folder: &Path, name: &str, depth: u32, visit: &mut Visit<'_>) -> Resu
     Ok(skipped)
 }
 
+/// Lock a file until it is closed, or return `None` while it is taken.
+pub fn try_lock(path: &Path) -> io::Result<Option<File>> {
+    plain(path)?;
+    let mut options = OpenOptions::new();
+    options.create(true).truncate(false).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let file = options.open(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
 /// Held by everything that writes, so its private work folder has one user.
 pub fn lock(state: &Path) -> Result<File> {
-    let unusable = failed("The plugin's folder cannot be used");
-    let file = OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(state.join("lock"))
-        .map_err(&unusable)?;
-    file.try_lock().map_err(|error| match error {
-        fs::TryLockError::WouldBlock => {
+    try_lock(&state.join("lock"))
+        .map_err(failed("The plugin's folder cannot be used"))?
+        .ok_or_else(|| {
             unavailable("another backup or restore is running; try again when it is done")
-        }
-        fs::TryLockError::Error(error) => unusable(error),
-    })?;
-    Ok(file)
+        })
 }
 
 /// Several backups or restores can end within the same second. `reserve` fails

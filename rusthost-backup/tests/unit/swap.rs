@@ -30,7 +30,7 @@ fn interruptions_are_undone_or_completed() -> Test {
         let swap = |live: &str, existed| Swap {
             live: live.to_owned(),
             staged: format!("staged/{live}"),
-            aside: format!("aside/{live}"),
+            aside: format!("backups/replaced/{live}"),
             existed,
         };
         let swaps = vec![swap("site", true), swap("app-data/notes", false)];
@@ -45,18 +45,18 @@ fn interruptions_are_undone_or_completed() -> Test {
         }
         // Half of the first exchange, then all of it, then the second.
         if steps == 2 {
-            fs::create_dir(data.join("aside"))?;
-            fs::rename(data.join("site"), data.join("aside/site"))?;
+            fs::create_dir_all(data.join("backups/replaced"))?;
+            fs::rename(data.join("site"), data.join("backups/replaced/site"))?;
         }
         if steps == 3 {
             let first = Journal {
                 record: None,
                 swaps: journal.swaps.iter().take(1).cloned().collect(),
             };
-            first.exchange(data)?;
+            first.exchange(data, None)?;
         }
         if steps >= 4 {
-            journal.exchange(data)?;
+            journal.exchange(data, Some("new record"))?;
         }
         if steps == 5 {
             // Complete except for the journal.
@@ -74,6 +74,10 @@ fn interruptions_are_undone_or_completed() -> Test {
         assert_eq!(read(data, "site/index.html").as_deref(), Some(text));
         assert_eq!(read(data, DEPLOYMENT).as_deref(), Some(record));
         assert_eq!(data.join("app-data/notes").exists(), is_new);
+        // Set aside with the data that it belongs to, or not at all.
+        let kept = read(data, &format!("backups/replaced/{DEPLOYMENT}"));
+        assert_eq!(kept.as_deref(), is_new.then_some("old record"));
+        assert_eq!(data.join("backups/replaced").exists(), is_new);
         assert_eq!(recover(data, &path)?, None);
     }
     Ok(())

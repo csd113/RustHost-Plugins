@@ -3,7 +3,8 @@
 
 use std::{
     collections::BTreeMap,
-    fs, io,
+    fs::{self, File},
+    io,
     path::{Component, Path, PathBuf},
 };
 
@@ -15,12 +16,14 @@ use crate::{
     Result,
     api::Installed,
     failed, internal, refuse,
-    storage::{plain, private_dir, read_text},
+    storage::{overlap, plain, private_dir, read_text, resolve, try_lock},
     unavailable,
 };
 
 pub const DEPLOYMENT: &str = "runtime/app/deployment.toml";
 pub const SETTINGS: &str = "settings.toml";
+/// `RustHost` holds it for as long as it uses the data folder.
+const INSTANCE_LOCK: &str = "runtime/instance.lock";
 /// Survives the removal of the plugin together with its state.
 pub const BACKUPS: &str = "backups";
 const ARTI: &str = "rusthost-arti";
@@ -62,9 +65,11 @@ impl Config {
                 .iter()
                 .any(|name| name.eq_ignore_ascii_case(config.site()))
         {
-            return Err(refuse(
-                "the site folder in settings.toml cannot be backed up",
-            ));
+            return Err(refuse(format!(
+                "[site] directory = {:?} in settings.toml cannot be used: it must be one folder \
+                 name, and not one that RustHost or the backups need",
+                config.site()
+            )));
         }
         Ok(config)
     }
@@ -204,8 +209,20 @@ impl Instance {
         owner(&self.data.join(format!("app-data/{id}")))
     }
 
-    /// `RustHost` is changing the site, or was interrupted while it did.
+    /// Refuse while a change of the site, by `RustHost` or by a restore, is not
+    /// complete.
     pub fn check_settled(&self) -> Result<()> {
+        self.check_unchanged()?;
+        if self.needs_recovery() {
+            return Err(unavailable(
+                "a restore was interrupted; run rusthost-backup.recover first",
+            ));
+        }
+        Ok(())
+    }
+
+    /// `RustHost` is changing the site, or was interrupted while it did.
+    pub fn check_unchanged(&self) -> Result<()> {
         for name in ["journal.toml", "deletion.toml"] {
             let path = self.data.join("runtime/app").join(name);
             if path
@@ -216,11 +233,6 @@ impl Instance {
                     "an application change is not complete; let RustHost finish it first",
                 ));
             }
-        }
-        if self.needs_recovery() {
-            return Err(unavailable(
-                "a restore was interrupted; run rusthost-backup.recover first",
-            ));
         }
         Ok(())
     }
@@ -252,11 +264,20 @@ impl Instance {
         })
     }
 
-    pub fn require_stopped(&self) -> Result<()> {
+    /// Refuse while a server may use the data folder. Keep the result: it is
+    /// the lock of `RustHost`, so no server can start in the meantime. `None`
+    /// is the usual case, in which the command line that called holds it.
+    pub fn require_stopped(&self) -> Result<Option<File>> {
+        let unknown = failed("Whether RustHost is stopped is unknown");
+        let path = self.data.join(INSTANCE_LOCK);
+        if let Some(runtime) = path.parent() {
+            private_dir(runtime).map_err(&unknown)?;
+        }
+        let lock = try_lock(&path).map_err(&unknown)?;
         if self.is_running()? {
             return Err(unavailable("stop RustHost first, then run this again"));
         }
-        Ok(())
+        Ok(lock)
     }
 
     pub fn plugins(&self) -> Result<Vec<Installed>> {
@@ -307,15 +328,12 @@ impl Instance {
         Ok(names)
     }
 
-    /// Where archives are. Never a place that the server publishes.
+    /// Where archives are. Never a place that the server publishes, or that
+    /// other accounts can open.
     pub fn destination(&self, call: &Call) -> Result<PathBuf> {
         let chosen = call.settings::<Settings>()?.destination;
         if chosen.is_empty() {
-            let own = self.data.join(BACKUPS);
-            private_dir(&own).map_err(failed("The backup folder could not be created"))?;
-            // A link could lead into the site.
-            plain(&own).map_err(failed("The backup folder cannot be used"))?;
-            return Ok(own);
+            return self.own_backups();
         }
         let chosen = Path::new(&chosen);
         if !chosen.is_absolute() {
@@ -326,13 +344,49 @@ impl Instance {
         if !resolved.is_dir() {
             return Err(refuse("the destination is not a folder"));
         }
-        let data = self.data.canonicalize().map_err(&unusable)?;
-        if resolved.starts_with(&data) || data.starts_with(&resolved) {
+        if overlap(&resolved, &self.data.canonicalize().map_err(&unusable)?) {
             return Err(refuse(
                 "the destination must be separate from the data folder of RustHost",
             ));
         }
+        self.check_private(&resolved, &self.config()?)?;
         Ok(resolved)
+    }
+
+    /// The backup folder in the data folder, which also gets replaced data.
+    pub fn own_backups(&self) -> Result<PathBuf> {
+        // Refuses a site with the name of this folder before creating it.
+        let config = self.config()?;
+        let own = self.data.join(BACKUPS);
+        private_dir(&own).map_err(failed("The backup folder could not be created"))?;
+        // A link could lead into the site.
+        plain(&own).map_err(failed("The backup folder cannot be used"))?;
+        self.check_private(&own, &config)?;
+        Ok(own)
+    }
+
+    fn check_private(&self, folder: &Path, config: &Config) -> Result<()> {
+        let unusable = failed("The backup folder cannot be used");
+        let site = resolve(&self.data.join(config.site())).map_err(&unusable)?;
+        if overlap(&resolve(folder).map_err(&unusable)?, &site) {
+            return Err(refuse(
+                "the backup folder and the site folder overlap, so archives could be public; \
+                 change the destination, or [site] directory in settings.toml",
+            ));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let found = fs::metadata(folder).map_err(&unusable)?;
+            if found.permissions().mode() & 0o077 != 0 {
+                return Err(refuse(format!(
+                    "other accounts can open the backup folder; make it private with \
+                     `chmod 700 '{}'`, or choose one on a disk that has permissions",
+                    folder.display()
+                )));
+            }
+        }
+        Ok(())
     }
 
     /// An archive in the destination. A name cannot lead anywhere else.

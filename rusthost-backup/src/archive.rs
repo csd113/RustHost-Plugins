@@ -5,9 +5,10 @@
 
 use std::{
     collections::BTreeSet,
-    fs::File,
+    fs::{self, File},
     io::{self, BufReader, BufWriter, Read, Seek as _, Write},
-    path::{Component, Path},
+    mem::DropGuard,
+    path::Path,
     time::{Duration, SystemTime},
 };
 
@@ -25,7 +26,7 @@ use crate::{
     failed,
     instance::{DEPLOYMENT, Instance, SETTINGS},
     internal, refuse,
-    storage::{Meter, free_name, private_file},
+    storage::{MAX_TEXT, Meter, free_name, private_file, remove_file},
     unavailable,
 };
 
@@ -47,6 +48,10 @@ fn damaged(what: &str) -> CallError {
         code::UNSUPPORTED_INPUT,
         format!("the archive is damaged: {what}"),
     )
+}
+
+fn misplaced() -> CallError {
+    damaged("it has a file that does not belong in it")
 }
 
 /// The messages of the tar reader can contain names from the archive.
@@ -186,13 +191,28 @@ fn header(out: &mut impl Write, name: &str, size: u64, modified: u64) -> Result<
     out.write_all(header.as_bytes()).map_err(unwritable)
 }
 
-/// Whether a name stays inside the folder where it is unpacked, on any system.
+/// Whether a name stays inside the folder where it is unpacked. The same on
+/// every system, so no archive is damaged on one and fine on another. Whether
+/// a system can store the name is for [`fits_windows`] and the disk to say.
 fn is_safe(name: &str) -> bool {
-    !name.contains(|c: char| c.is_control() || (cfg!(windows) && c == ':'))
-        && Path::new(name)
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
-        && Path::new(name).components().count() == name.split('/').count()
+    !name.contains(char::is_control) && name.split('/').all(|part| !matches!(part, "" | "." | ".."))
+}
+
+/// Whether Windows can store a file with a safe name, as this name.
+pub fn fits_windows(name: &str) -> bool {
+    name.split('/').all(|part| {
+        let stem = part.split('.').next().unwrap_or_default().trim_end();
+        let is_device = ["CON", "PRN", "AUX", "NUL"]
+            .iter()
+            .any(|device| stem.eq_ignore_ascii_case(device))
+            || stem.split_at_checked(3).is_some_and(|(port, number)| {
+                (port.eq_ignore_ascii_case("COM") || port.eq_ignore_ascii_case("LPT"))
+                    && matches!(number, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
+            });
+        !is_device
+            && !part.contains(['\\', ':', '<', '>', '"', '|', '?', '*'])
+            && !part.ends_with(['.', ' '])
+    })
 }
 
 impl Manifest {
@@ -328,16 +348,53 @@ fn next<'a>(entries: &mut Entries<'a, Source>) -> Result<Option<(String, Entry<'
     Ok(None)
 }
 
-/// Only the description. Nothing is verified.
-pub fn manifest(path: &Path) -> Result<Manifest> {
-    let mut archive = open(path)?;
-    let mut entries = archive.entries().map_err(unreadable)?.raw(true);
-    match next(&mut entries)? {
+fn first(entries: &mut Entries<'_, Source>) -> Result<Manifest> {
+    match next(entries)? {
         Some((name, mut entry)) if name == MANIFEST => {
             Manifest::parse(&mut entry).map(|(manifest, _)| manifest)
         }
         _ => Err(damaged("it does not start with a description")),
     }
+}
+
+/// Only the description. Nothing is verified.
+pub fn manifest(path: &Path) -> Result<Manifest> {
+    let mut archive = open(path)?;
+    first(&mut archive.entries().map_err(unreadable)?.raw(true))
+}
+
+/// What an archive says that it holds.
+pub struct Outline {
+    pub manifest: Manifest,
+    pub units: BTreeSet<String>,
+    /// The settings of the server.
+    pub settings: Option<String>,
+}
+
+/// Skip from name to name, to plan before anything is unpacked. Only [`read`]
+/// verifies the archive.
+pub fn outline(call: &Call, path: &Path) -> Result<Outline> {
+    let mut archive = open(path)?;
+    let mut entries = archive.entries_with_seek().map_err(unreadable)?.raw(true);
+    let mut outline = Outline {
+        manifest: first(&mut entries)?,
+        units: BTreeSet::new(),
+        settings: None,
+    };
+    while let Some((name, entry)) = next(&mut entries)?.filter(|(name, _)| name != SUMS) {
+        call.check_cancelled()?;
+        let unit = outline.manifest.unit(&name).ok_or_else(misplaced)?;
+        if name == SETTINGS {
+            let mut text = String::new();
+            entry
+                .take(MAX_TEXT)
+                .read_to_string(&mut text)
+                .map_err(unreadable)?;
+            outline.settings = Some(text);
+        }
+        outline.units.insert(unit);
+    }
+    Ok(outline)
 }
 
 /// Read the whole archive, compare every digest and unpack what `sink` wants.
@@ -387,10 +444,7 @@ pub fn read(
         if name <= previous {
             return Err(damaged("its files are not in order"));
         }
-        let unit = contents
-            .manifest
-            .unit(&name)
-            .ok_or_else(|| damaged("it has a file that does not belong in it"))?;
+        let unit = contents.manifest.unit(&name).ok_or_else(misplaced)?;
         let target = sink(&Item {
             name: &name,
             unit: &unit,
@@ -480,17 +534,35 @@ pub fn list(folder: &Path) -> Result<Archives> {
     Ok(Archives { archives, omitted })
 }
 
-/// Give a finished archive a name that is free, and return it.
+/// Give a finished archive a name that is free, and return it. The name leads
+/// to the whole archive from the start, also if this is interrupted. The
+/// unfinished name may still exist afterwards.
 pub fn publish(partial: &Path, folder: &Path, wanted: &str) -> Result<String> {
-    let reserve = |name: &str| private_file(&folder.join(name)).map(drop);
-    // Not every filesystem can refuse to replace a file in the rename.
-    let name = free_name(wanted, ".tar", reserve).map_err(unwritable)?;
-    let target = folder.join(&name);
-    std::fs::rename(partial, &target)
-        .or_else(|error| {
-            std::fs::remove_file(&target)?;
-            Err(error)
-        })
-        .map_err(unwritable)?;
-    Ok(name)
+    let place = |name: &str| {
+        let target = folder.join(name);
+        match fs::hard_link(partial, &target) {
+            // Not every filesystem has second names.
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
+                move_new(partial, &target, &folder.join(format!(".{name}.claim")))
+            }
+            result => result,
+        }
+    };
+    free_name(wanted, ".tar", place).map_err(unwritable)
 }
+
+/// Rename, but not over another file. The claim keeps out other backups that
+/// use the same folder; it is hidden, so it never looks like an archive.
+fn move_new(from: &Path, to: &Path, claim: &Path) -> io::Result<()> {
+    drop(private_file(claim)?);
+    let _claim = DropGuard::new(claim, |path| drop(remove_file(path)));
+    match fs::symlink_metadata(to) {
+        Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+#[path = "../tests/unit/archive.rs"]
+mod tests;

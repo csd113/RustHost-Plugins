@@ -5,6 +5,7 @@ mod support;
 use std::{
     fmt::Write as _,
     fs::{self, File},
+    path::Path,
 };
 
 use rusqlite::Connection;
@@ -46,9 +47,69 @@ fn static_site_comes_back_after_confirmation() -> Test {
     let aside = text(&restored, "replaced")?;
     assert_eq!(data.read(&format!("{aside}/site/new.html"))?, "new");
 
-    // Never where the server or RustHost itself could expose or remove it.
-    let inside = data.call_to(&data.path("site"), "create", json!({}));
-    assert_eq!(refused(inside)?, "invalid-arguments");
+    Ok(())
+}
+
+/// Every operation has to refuse, or one of them still uses public archives.
+#[test]
+fn no_operation_uses_a_public_backup_folder() -> Test {
+    let data = Data::new()?;
+    let archive = data.create(json!({}))?;
+    let refuses = |destination: &Path| -> Test {
+        for operation in ["status", "list", "create"] {
+            let outcome = data.call_to(destination, operation, json!({}));
+            assert_eq!(refused(outcome)?, "invalid-arguments", "{operation}");
+        }
+        for operation in ["inspect", "verify", "preview", "restore"] {
+            let outcome = data.call_to(destination, operation, json!({ "archive": archive }));
+            assert_eq!(refused(outcome)?, "invalid-arguments", "{operation}");
+        }
+        Ok(())
+    };
+    // Where the server or RustHost itself could expose or remove it.
+    refuses(&data.path("site"))?;
+    // RustHost accepts a site with the name of the backup folder.
+    data.write("settings.toml", "[site]\ndirectory = \"backups\"\n")?;
+    refuses(Path::new(""))?;
+    data.write("settings.toml", "[site]\ndirectory = \"site\"\n")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let shared = tempfile::tempdir()?;
+        for folder in [data.path("backups"), shared.path().to_owned()] {
+            fs::set_permissions(folder, fs::Permissions::from_mode(0o755))?;
+        }
+        refuses(Path::new(""))?;
+        refuses(shared.path())?;
+    }
+    assert_eq!(fs::read_dir(data.path("backups"))?.count(), 1);
+    assert_eq!(data.read("site/index.html")?, "original");
+    Ok(())
+}
+
+/// The second of two overlapping parts would replace the first one, and what
+/// was set aside for it.
+#[test]
+fn overlapping_places_are_refused_before_unpacking() -> Test {
+    let dev = "runtime/tls/dev/self-signed.pem";
+    for place in ["site/own.pem", dev] {
+        let data = Data::new()?;
+        data.write(dev, "development")?;
+        data.write(place, "current")?;
+        let tls = format!("[tls.manual_cert]\ncert_path = \"{place}\"\nkey_path = \"{place}\"\n");
+        data.write("settings.toml", tls)?;
+        let archive = data.create(json!({ "include": ["tls"] }))?;
+        // Refused for the places, before anyone looks at the confirmation.
+        let args = json!({ "archive": archive, "include": ["tls"], "confirm": "000000000000" });
+        let Err(error) = data.call("restore", args)? else {
+            return Err("this should have failed".into());
+        };
+        assert!(error.message.contains("overlap"), "{}", error.message);
+        assert_eq!(data.read(place)?, "current");
+        assert!(!data.path("plugins/rusthost-backup/state/staged").exists());
+        // Without that part it works.
+        data.restore(&archive)?;
+    }
     Ok(())
 }
 
@@ -102,7 +163,8 @@ fn application_moves_with_consistent_data() -> Test {
     drop(database);
 
     let other = Data::new()?;
-    fs::create_dir(other.path("backups"))?;
+    // Creates the private backup folder.
+    other.call("status", json!({}))??;
     for name in [&archive, &secret] {
         let name = format!("backups/{name}");
         fs::copy(data.path(&name), other.path(&name))?;
@@ -292,6 +354,62 @@ fn failed_or_untimely_restore_keeps_the_site() -> Test {
     assert_eq!(data.read(DEPLOYMENT)?, RECORD);
     assert_eq!(guests(&data)?, "committed");
     assert_eq!(fs::read_dir(data.path("backups"))?.count(), 1);
+    Ok(())
+}
+
+/// Hours can pass between the first look and the moment when it matters.
+#[cfg(unix)]
+#[test]
+fn server_that_starts_meanwhile_stops_the_work() -> Test {
+    use std::os::unix::net::UnixListener;
+
+    let data = Data::new()?;
+    let arti = "plugins/rusthost-arti";
+    let install = "version = \"0.1.2\"\ninstalled = true\n";
+    data.write(&format!("{arti}/install.toml"), install)?;
+    data.write(&format!("{arti}/state/key"), "synthetic")?;
+    // Large enough that the server starts in the middle.
+    File::create(data.path("site/large"))?.set_len(256 << 20)?;
+    let archive = data.create(json!({}))?;
+    data.write("site/index.html", "changed")?;
+    let preview = data.call("preview", json!({ "archive": archive }))??;
+    let confirm = text(&preview, "confirmation")?;
+
+    let (access, socket) = ("runtime/control/access.json", data.path("control"));
+    for (stage, operation, args) in [
+        (
+            "Unpacking",
+            "restore",
+            json!({ "archive": archive, "confirm": confirm }),
+        ),
+        (
+            "Writing the archive",
+            "create",
+            json!({ "include": ["onion-identity"] }),
+        ),
+    ] {
+        let server = std::cell::OnceCell::new();
+        let start = || -> Test {
+            if server.get().is_none() {
+                drop(server.set(UnixListener::bind(&socket)?));
+                let control = json!({ "address": socket, "token": "" });
+                data.write(access, control.to_string())?;
+            }
+            Ok(())
+        };
+        let outcome = data.call_while((stage, &start), operation, args);
+        assert_eq!(refused(outcome)?, "unavailable", "{operation}");
+        drop(server);
+        fs::remove_file(&socket)?;
+        fs::remove_file(data.path(access))?;
+    }
+    assert_eq!(data.read("site/index.html")?, "changed");
+    assert_eq!(fs::read_dir(data.path("backups"))?.count(), 1);
+    assert!(
+        !data
+            .path("plugins/rusthost-backup/state/journal.json")
+            .exists()
+    );
     Ok(())
 }
 
