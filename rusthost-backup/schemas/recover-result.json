@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "nothing-to-do",
+        "rolled-back",
+        "completed"
+      ]
+    }
+  },
+  "required": [
+    "outcome"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "files": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "replaced": {
+      "type": "string",
+      "description": "Folder with the replaced data, relative to the data folder"
+    },
+    "app_secrets": {
+      "type": "string",
+      "enum": [
+        "from-archive",
+        "kept-current",
+        "not-available"
+      ]
+    },
+    "missing_plugins": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "files",
+    "app_secrets",
+    "missing_plugins"
+  ],
+  "additionalProperties": false
+}

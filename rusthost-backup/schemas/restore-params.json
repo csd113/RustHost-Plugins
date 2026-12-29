@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "archive": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 255,
+      "description": "File name from rusthost-backup.list"
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "settings",
+          "tls",
+          "onion-identity"
+        ]
+      },
+      "maxItems": 3,
+      "default": [],
+      "description": "Parts to restore in addition to the site and application data"
+    },
+    "confirm": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "The confirmation from rusthost-backup.preview, needed if current data is replaced"
+    }
+  },
+  "required": [
+    "archive"
+  ],
+  "additionalProperties": false
+}

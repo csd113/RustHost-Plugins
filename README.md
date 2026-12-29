@@ -2,14 +2,14 @@
 
 Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Each is a separate native executable that adds one specialized capability without adding its dependencies to the RustHost core.
 
-> **In development.** Arti, Image and Transcode are available for local testing. The other six plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
+> **In development.** Arti, Backup, Image and Transcode are available for local testing. The other five plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
 
 ## Plugins
 
 | Plugin | Purpose | Issue | Status |
 | --- | --- | --- | --- |
 | [rusthost-acme](rusthost-acme/README.md) | Automatic TLS certificate issuance and renewal | [#1](https://github.com/csd113/RustHost-Plugins/issues/1) | Not implemented |
-| [rusthost-backup](rusthost-backup/README.md) | Backup, verification and restore | [#2](https://github.com/csd113/RustHost-Plugins/issues/2) | Not implemented |
+| [rusthost-backup](rusthost-backup/README.md) | Backup, verification and restore | [#2](https://github.com/csd113/RustHost-Plugins/issues/2) | Implemented |
 | [rusthost-dashboard](rusthost-dashboard/README.md) | Native desktop dashboard | [#3](https://github.com/csd113/RustHost-Plugins/issues/3) | Not implemented |
 | [rusthost-transcode](rusthost-transcode/README.md) | Local video and audio conversion, inspection and waveforms with OxideAV | [#4](https://github.com/csd113/RustHost-Plugins/issues/4) | Implemented |
 | [rusthost-security](rusthost-security/README.md) | CAPTCHA and advanced authentication | [#5](https://github.com/csd113/RustHost-Plugins/issues/5) | Not implemented |
@@ -24,11 +24,11 @@ Static hosting, HTTP/HTTPS serving, SQLite, the standard application runtime and
 
 [Arti](rusthost-arti/README.md) provides [opt-in Tor hosting](https://github.com/csd113/RustHost/issues/68). [Image](rusthost-image/README.md) uses pure-Rust codecs. [Transcode](rusthost-transcode/README.md) embeds OxideAV. FFmpeg and ffprobe are development references only.
 
-The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/architecture/application-and-plugin-platform.md). All three implementations use package format 1 and protocol 1.
+The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/architecture/application-and-plugin-platform.md). All four implementations use package format 1 and protocol 1.
 
 ## Installing and updating one plugin
 
-The current package versions are Arti 0.1.2, Image 0.1.0 and Transcode 0.1.0. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. These five targets are configured for independent releases. The latest stable immutable GitHub release carries the catalogue for all plugins. Until the first publication, use the plugin READMEs for local testing.
+The current package versions are Arti 0.1.2, Backup 0.1.0, Image 0.1.0 and Transcode 0.1.0. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. These five targets are configured for independent releases of Arti, Image and Transcode. The latest stable immutable GitHub release carries the catalogue for all plugins. Until the first publication, use the plugin READMEs for local testing.
 
 RustHost selects compatible stable versions by plugin ID, protocol and exact native target. For example, to review and install Image and later request an update for Image alone, run these commands on the intended instance.
 

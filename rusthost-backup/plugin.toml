@@ -1,0 +1,101 @@
+format = 1
+id = "rusthost-backup"
+name = "Backup & Restore"
+version = "0.1.0"
+description = "Create, verify and restore backups of sites and applications"
+license = "MIT"
+homepage = "https://github.com/csd113/RustHost-Plugins"
+issues = "https://github.com/csd113/RustHost-Plugins/issues"
+settings = "schemas/settings.json"
+
+[compatibility]
+protocol = [1]
+
+[process]
+executable = "bin/rusthost-backup"
+lifecycle = "on-demand"
+
+[limits]
+max_concurrent_jobs = { default = 1 }
+worker_threads = { default = 1, min = 1 }
+job_timeout = { default = "6 h" }
+
+[[operations]]
+id = "rusthost-backup.status"
+summary = "Show what can be backed up, and where archives go"
+permission = "Read which site, applications and data this installation has"
+since = "0.1.0"
+kind = "request"
+callers = ["operator"]
+params = "schemas/no-params.json"
+result = "schemas/status-result.json"
+
+[[operations]]
+id = "rusthost-backup.list"
+summary = "List the archives in the backup folder"
+permission = "Read the descriptions of all archives in the backup folder"
+since = "0.1.0"
+kind = "request"
+callers = ["operator"]
+params = "schemas/no-params.json"
+result = "schemas/list-result.json"
+
+[[operations]]
+id = "rusthost-backup.inspect"
+summary = "Show the description of an archive without verifying it"
+permission = "Read the description of an archive in the backup folder"
+since = "0.1.0"
+kind = "request"
+callers = ["operator"]
+params = "schemas/archive-params.json"
+result = "schemas/inspect-result.json"
+
+[[operations]]
+id = "rusthost-backup.create"
+summary = "Back up the site, or the data of one application"
+permission = "Read the site, application data, settings and any identity material that is asked for, and write a private archive"
+since = "0.1.0"
+kind = "job"
+callers = ["operator"]
+params = "schemas/create-params.json"
+result = "schemas/create-result.json"
+
+[[operations]]
+id = "rusthost-backup.verify"
+summary = "Check every file of an archive"
+permission = "Read an archive in the backup folder"
+since = "0.1.0"
+kind = "job"
+callers = ["operator"]
+params = "schemas/archive-params.json"
+result = "schemas/verify-result.json"
+
+[[operations]]
+id = "rusthost-backup.preview"
+summary = "Verify an archive and show what a restore would replace"
+permission = "Read an archive and compare it with the current site and data"
+since = "0.1.0"
+kind = "job"
+callers = ["operator"]
+params = "schemas/preview-params.json"
+result = "schemas/preview-result.json"
+
+[[operations]]
+id = "rusthost-backup.restore"
+summary = "Restore an archive while RustHost is stopped"
+permission = "Replace the site, application data and selected settings, and set the current ones aside"
+since = "0.1.0"
+kind = "job"
+callers = ["operator"]
+params = "schemas/restore-params.json"
+result = "schemas/restore-result.json"
+
+[[operations]]
+id = "rusthost-backup.recover"
+summary = "Undo or complete an interrupted restore"
+permission = "Put the site and data back as they were before an interrupted restore"
+since = "0.1.0"
+kind = "job"
+callers = ["operator"]
+params = "schemas/no-params.json"
+result = "schemas/recover-result.json"
