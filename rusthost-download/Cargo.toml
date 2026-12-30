@@ -1,0 +1,12 @@
+[package]
+name = "rusthost-download"
+version = "0.1.0"
+description = "Download manager backend for RustHost"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

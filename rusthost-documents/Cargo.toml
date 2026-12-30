@@ -1,0 +1,12 @@
+[package]
+name = "rusthost-documents"
+version = "0.1.0"
+description = "Document generation, PDF processing, OCR and previews for RustHost"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

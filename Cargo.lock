@@ -3304,6 +3304,14 @@ name = "rusthost-dashboard"
 version = "0.1.0"
 
 [[package]]
+name = "rusthost-documents"
+version = "0.1.0"
+
+[[package]]
+name = "rusthost-download"
+version = "0.1.0"
+
+[[package]]
 name = "rusthost-email"
 version = "0.1.0"
 
@@ -3329,6 +3337,10 @@ dependencies = [
  "zune-png",
  "zune-tiff",
 ]
+
+[[package]]
+name = "rusthost-javascript"
+version = "0.1.0"
 
 [[package]]
 name = "rusthost-package"
@@ -3368,6 +3380,10 @@ version = "0.1.0"
 
 [[package]]
 name = "rusthost-security"
+version = "0.1.0"
+
+[[package]]
+name = "rusthost-storage"
 version = "0.1.0"
 
 [[package]]

@@ -1,8 +1,8 @@
 # RustHost-Plugins
 
-Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Each is a separate native executable that adds one specialized capability without adding its dependencies to the RustHost core.
+Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Current plugins run as separate native executables. General is planned as a WebAssembly-only component.
 
-> **In development.** Arti, Image and Transcode are available for local testing. The other six plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
+> **In development.** Arti, Image and Transcode are available for local testing. The other listed plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
 
 ## Plugins
 
@@ -17,6 +17,11 @@ Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). E
 | [rusthost-email](rusthost-email/README.md) | SMTP and transactional email | [#7](https://github.com/csd113/RustHost-Plugins/issues/7) | Not implemented |
 | [rusthost-rustwave](rusthost-rustwave/README.md) | RustWave audio/AFSK and Bluetooth mesh integration | [#8](https://github.com/csd113/RustHost-Plugins/issues/8) | Not implemented |
 | [rusthost-arti](rusthost-arti/README.md) | Tor onion-service hosting via Arti | [#9](https://github.com/csd113/RustHost-Plugins/issues/9) | Implemented |
+| [rusthost-documents](rusthost-documents/README.md) | Document generation, PDF processing, OCR and previews | [#11](https://github.com/csd113/RustHost-Plugins/issues/11) | Not implemented |
+| [rusthost-storage](rusthost-storage/README.md) | S3-compatible object storage | [#12](https://github.com/csd113/RustHost-Plugins/issues/12) | Not implemented |
+| [rusthost-javascript](rusthost-javascript/README.md) | Server-side JavaScript runtime | [#13](https://github.com/csd113/RustHost-Plugins/issues/13) | Not implemented |
+| [rusthost-download](rusthost-download/README.md) | Download manager backend | [#14](https://github.com/csd113/RustHost-Plugins/issues/14) | Not implemented |
+| [rusthost-general](rusthost-general/README.md) | General-purpose computing toolkit for WebAssembly | [#25](https://github.com/csd113/RustHost-Plugins/issues/25) | Not implemented |
 
 ## What stays in RustHost
 
