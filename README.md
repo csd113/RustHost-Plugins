@@ -4,6 +4,20 @@ Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). E
 
 > **In development.** Arti, Backup, Image and Transcode are available for local testing. The other five plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
 
+## Future compatibility: portable WebAssembly plugins
+
+The current `.rhp` format distributes native executables built for each OS and CPU. A future RustHost engine capability is to run portable WebAssembly component plugins from a single `.rhp` package across compatible platforms. This is not supported by the current engine or installer yet. Native plugins will continue to be supported.
+
+**Limitations of the proposed WASM plugin model:**
+
+- Components must implement a dedicated versioned RustHost plugin interface; ordinary browser Wasm, arbitrary native binaries and RHA application handlers are not interchangeable with plugins.
+- OS resources are available only through explicitly provided and granted host capabilities. Direct filesystem, raw sockets, device access, native libraries, child processes and OS-specific APIs are not automatically available. Features needing unsupported capabilities must remain native.
+- Resource limits, cancellation and lifecycle remain engine-controlled. WASM has execution, memory and host-call overhead; large data transfers, intensive media conversion or native-library integrations may be better served by native plugins.
+- Language toolchains and dependencies must target the supported component ABI. Interpreted language runtimes bundled into a component can increase package size and memory use. Portability does not imply every dependency or every OS feature works.
+- One portable package is the goal only for verified compatible engine versions and platforms; platform-specific assets or capabilities may still require separate builds. Existing native packages and independently versioned releases remain valid.
+
+Good initial candidates are text transformation, Markdown, bounded document processing and pure computation. Prefer native implementations when a plugin needs specialized OS integration, hardware, dependencies that cannot target WASM or proven native performance. Do not migrate existing plugins solely to make them portable.
+
 ## Plugins
 
 | Plugin | Purpose | Issue | Status |
