@@ -43,9 +43,9 @@ Applications and the operator can call them. The [manifest](plugin.toml) and the
 
 `id`, `body` and `access` are required. A document replaces the one with the same `id` completely. Unknown ids in `remove` are ignored. The result counts what was `added`, `replaced` and `removed`, and the `documents` now in the index.
 
-A job saves all of its changes or none. If it fails or is cancelled while it reports `indexing`, the index is as before. The change is saved between the stages `saving` and `tidying`, so a job cancelled during those may have been applied. Sending the same job again is always safe.
+Each update publishes one batch atomically. A first batch becomes searchable only after it commits. Cancellation before publication leaves the previous results intact. During `saving` or `tidying`, or after losing a reply, the batch may already have committed. Reconcile with current records before retrying. Replaying an older job can overwrite a later edit or restore revoked labels.
 
-RustHost runs the jobs of this plugin one at a time and in order, so a later version of a document always wins. One job can carry about 1 MiB. Send large collections as several jobs, and wait for some to finish before queuing more than the application's queue holds.
+RustHost runs queued jobs one at a time in submission order. The application must submit changes in record order. One job can carry about 1 MiB. Send large collections as several jobs, and wait for some to finish before queuing more than the application's queue holds.
 
 ### Search
 
@@ -61,8 +61,8 @@ RustHost runs the jobs of this plugin one at a time and in order, so a later ver
 ```
 
 - Every word has to occur in the title or the body. Words in double quotes have to follow each other. There are no other operators, so a visitor's text can be passed on as it is.
-- Case and accents are ignored. Matches in the title count twice as much.
-- Every filter has to match, with at least one of its values. Values are compared exactly.
+- The tokenizer lowercases words and folds common Latin accents. Title matches get a 2× ranking boost.
+- Every filter has to match, with at least one of its values. Names and values are compared exactly. Names cannot contain NUL.
 - Text without any word finds nothing and is not an error.
 
 ```json
@@ -85,7 +85,7 @@ RustHost runs the jobs of this plugin one at a time and in order, so a later ver
 
 `title` and `snippet` are **plain text** in pieces. Escape each piece like any other text and wrap the matches in `<mark>`. If only the title matched, the snippet is the beginning of the body.
 
-`total` counts everything the reader may see. Results with the same rank can change places when the index changes between two pages.
+`total` counts all matches in the indexed snapshot with the supplied labels and filters. Results with the same rank can change places when the index changes between two pages.
 
 ## Use it in an application
 
@@ -110,9 +110,11 @@ let found = jobs::call("rusthost-search.search", &search_json)?;
 
 `jobs::status` reports progress and the result, and `jobs::cancel` stops a job. Start the update after the database transaction has been committed. With `required = false` the application has to work without search when a call fails with `not-approved`, `not-installed` or `disabled`.
 
-When a reader loses access, remove the label from the reader or update the document. When you change the labels of a document, it keeps its old labels until the job is done. If that matters, check the results against the database before showing them.
+**Treat the index as a snapshot.** Remove revoked reader labels from requests immediately. Document edits, deletions and access changes take effect only when their jobs commit. An earlier search may still finish with the old result. Failed, cancelled or missed jobs can leave the index stale indefinitely.
 
-**To rebuild an index** without an interruption, fill a new one under another name, switch the application to it and drop the old one.
+For private records, verify current permissions and content against the application's database before displaying any hit, including its title and snippet. Suppress totals and page counts while visibility may be stale. Filtering a page of hits cannot correct the index total. If current permissions cannot be checked, withhold the results. Reconcile failed jobs from canonical records before trusting the index again.
+
+**To rebuild an index** without an interruption, fill a new one under another name. Pause writes or replay concurrent changes, wait for successful jobs, then switch the application and drop the old index. Allow space and an index slot for both copies.
 
 ## Install and configure
 
@@ -134,10 +136,11 @@ rusthost-engine plugin settings rusthost-search --set max_documents=50000 --data
 | `max_document_bytes` | 512 KiB | Title and body of one document |
 | `max_results` | 50 | Results of one search |
 | `max_result_depth` | 1,000 | How far a search may page |
+| `limits.worker_threads` | 3 | One indexing worker, one merge worker and one segment updater. Lower budgets allow only search and drop |
 | `limits.max_concurrent_requests` | 4 | Searches at the same time |
 | `limits.job_timeout`, `limits.request_timeout` | 2 min, 10 s | Longest job and search |
 
-The storage limit is checked before a job, so one job can exceed it. Merging parts of an index can briefly need as much space again. `limits.max_concurrent_jobs` is fixed at 1 to keep updates in order. An update uses one thread for indexing and one for merging. Raising `limits.worker_threads` has no effect.
+The storage limit is checked before a job, so one job can exceed it. Merging parts of an index can briefly need as much space again. `limits.max_concurrent_jobs` is fixed at 1 to keep updates in order. Compression runs on the existing workers. If a saved override sets fewer than three workers, raise it to resume updates. Each index metadata file is limited to 4 MiB.
 
 ## Errors
 
@@ -146,15 +149,15 @@ The storage limit is checked before a job, so one job can exceed it. Merging par
 | `rusthost-search.index-missing` | Send the documents first. The index was never filled, or was dropped |
 | `rusthost-search.index-unusable` | The index is damaged or was made by an incompatible version. Drop it and send the documents again |
 | `invalid-arguments` | Correct the call: an unsuitable index name, an id twice in one job, or nothing to change |
-| `limit-exceeded` | The message names the limit |
+| `limit-exceeded` | Check the named budget. If highlights exceed the 1 MiB reply limit, request fewer hits |
 | `unavailable` | Another process is still writing to this index. Try again |
-| `cancelled` | Nothing was saved, except in the last two stages described above |
+| `cancelled` | Check the current state if cancellation raced a commit or drop |
 | `internal` | The disk may be full or not readable. The cause is in the plugin's log |
 
 ## Privacy and storage
 
 - Indexes are in `plugins/rusthost-search/state/`, in folders that only the account running RustHost can open. They contain the **full text** of the documents and are not encrypted.
-- Removed text can stay in these files until parts of the index are merged. Dropping the index deletes it at once.
+- Removed text can stay in these files until parts of the index are merged. Drop retires the index in one rename before removing its files. An interrupted cleanup can leave a private pending directory. The next mutation retries cleanup before proceeding.
 - Queries and documents are never logged or sent anywhere. There is no telemetry.
 - The order of results depends on how common a word is in the whole index, including documents the reader cannot see. If even that must not show, use separate indexes.
 - Indexes stay when the application or the plugin is removed. `rusthost-engine plugin delete-data rusthost-search` deletes all of them. An application installed later under the same id would get the old indexes, so drop them before removing an application for good.
@@ -179,6 +182,6 @@ rusthost-pack plugin --manifest rusthost-search/plugin.toml \
   --binary target/release/rusthost-search --target aarch64-apple-darwin --out ./dist
 ```
 
-The tests run the real program with synthetic pages. They cover ranking, paging, filters and marked matches; that a late job changes nothing; that applications, the operator and readers never see each other's documents; and that limits and a damaged index can be recovered from.
+The tests drive the executable over the SDK protocol with synthetic pages. They cover ranking, paging, filters, highlights, reply size, expired jobs, caller isolation, label changes, limits and recovery after index damage.
 
-Tantivy is used without its default features. This leaves out its C dependency (Zstandard) and the word lists it does not need here.
+The package includes [third-party notices](licenses/THIRD-PARTY.txt). Tantivy is used without its default features. This leaves out its C dependency (Zstandard) and the word lists it does not need here.

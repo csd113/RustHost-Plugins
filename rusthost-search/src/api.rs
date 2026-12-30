@@ -51,7 +51,7 @@ pub struct Field {
     pub value: String,
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct Updated {
     pub added: u64,
     pub replaced: u64,

@@ -1,6 +1,8 @@
 //! Where indexes are and who may use them at the moment.
 //!
 //! ```text
+//! state/apps/<app-id>/writer          serializes quota checks and mutations
+//! state/apps/<app-id>/pending/        unpublished creation or retired index
 //! state/apps/<app-id>/lock            held by everybody who has an index open
 //! state/apps/<app-id>/index-<name>/   one Tantivy index
 //! state/operator/own/                 the same for calls by the operator
@@ -17,18 +19,20 @@ use rusthost_plugin::{
     Call,
     protocol::{CallError, code},
 };
-use tantivy::{Index, IndexReader, ReloadPolicy, directory::MmapDirectory};
+use tantivy::{Index, IndexReader, ReloadPolicy};
 
 use crate::{
     INDEX_MISSING, Result,
-    api::{is_index_name, scope},
+    api::{Settings, Updated, is_index_name, scope},
     engine,
     index::{Fields, builder, layout, use_tokenizers},
-    invalid, limit, storage,
+    invalid, limit, storage, unusable,
 };
 
 const LOCK: &str = "lock";
 const PREFIX: &str = "index-";
+// Only segment metadata, never documents, belongs in these files.
+const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;
 const RETRY: Duration = Duration::from_millis(20);
 
 /// One index name of one caller, whether it exists or not.
@@ -74,12 +78,10 @@ fn wait_for(
     mut attempt: impl FnMut() -> std::result::Result<(), TryLockError>,
 ) -> Result<()> {
     loop {
+        call.check_cancelled()?;
         match attempt() {
             Ok(()) => return Ok(()),
-            Err(TryLockError::WouldBlock) => {
-                call.check_cancelled()?;
-                std::thread::sleep(RETRY);
-            }
+            Err(TryLockError::WouldBlock) => std::thread::sleep(RETRY),
             Err(TryLockError::Error(error)) => return Err(io(&error)),
         }
     }
@@ -94,37 +96,56 @@ impl Place {
         }
         let owner = scope(call.caller())
             .ok_or_else(|| CallError::new(code::NOT_APPROVED, "this caller has no indexes"))?;
-        let scope = owner
-            .iter()
-            .fold(call.state_dir().to_owned(), |path, part| path.join(part));
+        let mut scope = call.state_dir().to_owned();
+        for part in owner {
+            scope.push(part);
+            directory_exists(&scope)?;
+        }
         let folder = scope.join(format!("{PREFIX}{name}"));
         Ok(Self { scope, folder })
     }
 
-    fn directory(&self) -> Result<MmapDirectory> {
-        MmapDirectory::open(&self.folder).map_err(|error| engine(error.into()))
+    // The host orders queued jobs. Separate plugin processes can still share
+    // this state. Keep readers independent of ordinary updates.
+    fn writer(&self, call: &Call) -> Result<File> {
+        call.check_cancelled()?;
+        private_folder(&self.scope).map_err(|error| io(&error))?;
+        let writer = lock_file(&self.scope.join("writer"))?;
+        wait_for(call, || writer.try_lock())?;
+        // Finish cleanup after a crash or an interrupted first commit.
+        self.clear_pending()?;
+        Ok(writer)
     }
 
-    fn is_filled(&self) -> Result<bool> {
-        // A crash can leave a folder without an index.
-        fs::exists(self.folder.join("meta.json")).map_err(|error| io(&error))
+    fn clear_pending(&self) -> Result<()> {
+        let pending = self.scope.join("pending");
+        if directory_exists(&pending)? {
+            fs::remove_dir_all(pending).map_err(|error| io(&error))?;
+        }
+        Ok(())
     }
 
-    /// Open the index, or return `None` if there is none.
-    pub fn find(&self, call: &Call) -> Result<Option<Open>> {
-        let Some(lock) = found(File::open(self.scope.join(LOCK)))? else {
-            return Ok(None);
-        };
+    fn shared(&self, call: &Call) -> Result<File> {
+        let lock = lock_file(&self.scope.join(LOCK))?;
         wait_for(call, || lock.try_lock_shared())?;
-        if !self.is_filled()? {
+        Ok(lock)
+    }
+
+    fn find(&self, call: &Call) -> Result<Option<Open>> {
+        if !directory_exists(&self.scope)? {
             return Ok(None);
         }
-        let mut index = Index::open(self.directory()?).map_err(engine)?;
+        let lock = self.shared(call)?;
+        if !directory_exists(&self.folder)? {
+            return Ok(None);
+        }
+        // An existing folder with missing metadata needs a rebuild. Never
+        // silently recreate a partial index from an incremental update.
+        check_files(call, &self.folder)?;
+        let mut index = Index::open_in_dir(&self.folder).map_err(engine)?;
         let (schema, fields) = layout();
         if index.schema() != schema {
-            return Err(engine(tantivy::TantivyError::SchemaError(
-                "another layout".to_owned(),
-            )));
+            return Err(unusable());
         }
         use_tokenizers(&mut index);
         Ok(Some(Open {
@@ -139,59 +160,97 @@ impl Place {
             .ok_or_else(|| CallError::new(INDEX_MISSING, "there is no index with this name"))
     }
 
-    /// Open the index and create it if necessary.
-    pub fn open_or_create(&self, call: &Call, max_indexes: usize) -> Result<Open> {
+    /// Publish the first batch by rename, only after all handles are closed.
+    pub fn update(
+        &self,
+        call: &Call,
+        settings: &Settings,
+        remove_only: bool,
+        apply: impl FnOnce(Open) -> Result<Updated>,
+    ) -> Result<Updated> {
+        let _writer = self.writer(call)?;
+        if !remove_only && used_bytes(call, &self.scope, true)? >= settings.storage_bytes {
+            return Err(limit(
+                "the application's indexes are full; remove documents, drop an index or ask the operator to raise max_storage_bytes",
+            ));
+        }
         if let Some(open) = self.find(call)? {
-            return Ok(open);
+            return apply(open);
         }
-        private_folder(&self.scope).map_err(|error| io(&error))?;
-        let lock = File::options()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(self.scope.join(LOCK))
-            .map_err(|error| io(&error))?;
-        wait_for(call, || lock.try_lock_shared())?;
-        if !fs::exists(&self.folder).map_err(|error| io(&error))? {
-            let mut indexes = 0_usize;
-            for entry in fs::read_dir(&self.scope).map_err(|error| io(&error))? {
-                let entry = entry.map_err(|error| io(&error))?;
-                if entry.file_name().to_string_lossy().starts_with(PREFIX) {
-                    indexes = indexes.saturating_add(1);
-                }
-            }
-            if indexes >= max_indexes {
-                return Err(limit(format!(
-                    "the application already has {indexes} indexes; drop one or ask the operator to raise max_indexes"
-                )));
-            }
-            private_folder(&self.folder).map_err(|error| io(&error))?;
+        if remove_only {
+            return Ok(Updated::default());
         }
+        self.check_capacity(call, settings.indexes)?;
+        let pending = self.scope.join("pending");
+        private_folder(&pending).map_err(|error| io(&error))?;
         let (schema, fields) = layout();
-        let index = builder(schema)
-            .open_or_create(self.directory()?)
-            .map_err(engine)?;
-        Ok(Open {
+        let index = builder(schema).create_in_dir(&pending).map_err(engine)?;
+        let result = apply(Open {
             index,
             fields,
-            _in_use: lock,
-        })
+            _in_use: self.shared(call)?,
+        })?;
+        call.check_cancelled()?;
+        fs::rename(pending, &self.folder).map_err(|error| io(&error))?;
+        Ok(result)
     }
 
-    /// Delete the index once nobody has it open.
+    fn check_capacity(&self, call: &Call, max_indexes: usize) -> Result<()> {
+        let mut indexes = 0_usize;
+        for entry in fs::read_dir(&self.scope).map_err(|error| io(&error))? {
+            call.check_cancelled()?;
+            let entry = entry.map_err(|error| io(&error))?;
+            if entry.file_name().to_string_lossy().starts_with(PREFIX) {
+                indexes = indexes.saturating_add(1);
+            }
+        }
+        if indexes >= max_indexes {
+            return Err(limit(format!(
+                "the application already has {indexes} indexes; drop one or ask the operator to raise max_indexes"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Retire the whole index before deleting files. A cleanup failure must
+    /// never expose a half-deleted index to queries or incremental writes.
     pub fn delete(&self, call: &Call) -> Result<bool> {
-        let Some(lock) = found(File::open(self.scope.join(LOCK)))? else {
+        if !directory_exists(&self.scope)? {
             return Ok(false);
-        };
+        }
+        let _writer = self.writer(call)?;
+        let lock = lock_file(&self.scope.join(LOCK))?;
         wait_for(call, || lock.try_lock())?;
-        Ok(found(fs::remove_dir_all(&self.folder))?.is_some())
+        if !directory_exists(&self.folder)? {
+            return Ok(false);
+        }
+        call.check_cancelled()?;
+        fs::rename(&self.folder, self.scope.join("pending")).map_err(|error| io(&error))?;
+        drop(lock);
+        self.clear_pending()?;
+        Ok(true)
     }
+}
 
-    /// Disk space of all indexes of this caller.
-    pub fn used_bytes(&self) -> Result<u64> {
-        used_bytes(&self.scope)
+fn directory_exists(path: &Path) -> Result<bool> {
+    match found(fs::symlink_metadata(path))? {
+        None => Ok(false),
+        Some(data) if data.is_dir() => Ok(true),
+        Some(_) => Err(storage(&"expected a private directory")),
     }
+}
+
+fn lock_file(path: &Path) -> Result<File> {
+    if found(fs::symlink_metadata(path))?.is_some_and(|data| !data.is_file()) {
+        return Err(storage(&"expected a regular lock file"));
+    }
+    File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(|error| io(&error))
 }
 
 /// Create a folder, and those above it, that only this account can open.
@@ -203,19 +262,52 @@ fn private_folder(path: &Path) -> io::Result<()> {
     folder.create(path)
 }
 
+/// Restored state must contain only regular files. Tantivy also uses its
+/// managed file list for garbage collection, so check those names before
+/// opening a writer. Index files are always direct children.
+fn check_files(call: &Call, folder: &Path) -> Result<()> {
+    for entry in fs::read_dir(folder).map_err(|error| io(&error))? {
+        call.check_cancelled()?;
+        let entry = entry.map_err(|error| io(&error))?;
+        let Some(data) = found(entry.metadata())? else {
+            continue;
+        };
+        if !data.is_file()
+            || (entry.path().extension().is_some_and(|ext| ext == "json")
+                && data.len() > MAX_METADATA_BYTES)
+        {
+            return Err(unusable());
+        }
+    }
+    let path = folder.join(".managed.json");
+    let bytes = found(fs::read(path))?.ok_or_else(unusable)?;
+    let names: Vec<String> = serde_json::from_slice(&bytes).map_err(|_error| unusable())?;
+    if names
+        .iter()
+        .any(|name| Path::new(name).file_name() != Some(name.as_ref()))
+    {
+        return Err(unusable());
+    }
+    Ok(())
+}
+
 /// Files that another process deletes in the meantime count as nothing.
-fn used_bytes(folder: &Path) -> Result<u64> {
+fn used_bytes(call: &Call, folder: &Path, scope: bool) -> Result<u64> {
     let mut total = 0_u64;
     let Some(entries) = found(fs::read_dir(folder))? else {
         return Ok(0);
     };
     for entry in entries {
+        call.check_cancelled()?;
         let entry = entry.map_err(|error| io(&error))?;
         let Some(data) = found(entry.metadata())? else {
             continue;
         };
         total = total.saturating_add(if data.is_dir() {
-            used_bytes(&entry.path())?
+            if !scope {
+                return Err(unusable());
+            }
+            used_bytes(call, &entry.path(), false)?
         } else {
             data.len()
         });

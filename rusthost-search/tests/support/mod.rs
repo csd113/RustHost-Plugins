@@ -90,7 +90,7 @@ impl User<'_> {
             },
             state_dir: self.host.state().to_str().ok_or("state path")?.into(),
             settings: self.host.settings.clone(),
-            limits: Map::from_iter([("worker_threads".into(), json!(1))]),
+            limits: Map::from_iter([("worker_threads".into(), json!(3))]),
             secrets: BTreeMap::new(),
             streams: None,
         };

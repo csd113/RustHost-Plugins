@@ -12,7 +12,10 @@ use rusthost_plugin::{
     Plugin,
     protocol::{CallError, code},
 };
-use tantivy::TantivyError;
+use tantivy::{
+    TantivyError,
+    directory::error::{LockError, OpenReadError},
+};
 
 type Result<T> = std::result::Result<T, CallError>;
 
@@ -35,19 +38,22 @@ fn storage(error: &dyn std::fmt::Display) -> CallError {
     CallError::new(code::INTERNAL, "the search index could not be accessed")
 }
 
+fn unusable() -> CallError {
+    CallError::new(
+        INDEX_UNUSABLE,
+        "the index is damaged or from another version; drop it and add its documents again",
+    )
+}
+
 fn engine(error: TantivyError) -> CallError {
     match error {
         TantivyError::DataCorruption(_)
         | TantivyError::IncompatibleIndex(_)
-        | TantivyError::OpenReadError(_)
-        | TantivyError::SchemaError(_) => {
-            eprintln!("Search cannot use an index: {error}");
-            CallError::new(
-                INDEX_UNUSABLE,
-                "the index is damaged or from another version; drop it and add its documents again",
-            )
-        }
-        TantivyError::LockFailure(..) => {
+        | TantivyError::OpenReadError(
+            OpenReadError::FileDoesNotExist(_) | OpenReadError::IncompatibleIndex(_),
+        )
+        | TantivyError::SchemaError(_) => unusable(),
+        TantivyError::LockFailure(LockError::LockBusy, _) => {
             CallError::retryable(code::UNAVAILABLE, "the index is being updated")
         }
         error => storage(&error),

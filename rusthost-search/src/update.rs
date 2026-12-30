@@ -17,7 +17,7 @@ use crate::{
     engine,
     index::{Fields, filter_text},
     invalid, limit,
-    store::Place,
+    store::{Open, Place},
 };
 
 /// The least that Tantivy accepts. A job cannot have more than 1 MiB of text.
@@ -27,28 +27,22 @@ const WRITER_MEMORY: usize = 15_000_000;
 const DELETED_SHARE: f32 = 0.2;
 
 pub fn update(call: &Call, args: Update) -> Result<Updated> {
+    call.check_cancelled()?;
     let settings: Settings = call.settings()?;
     check(&args, &settings)?;
     let place = Place::of(call, &args.index)?;
-    let open = if args.documents.is_empty() {
-        let Some(open) = place.find(call)? else {
-            return Ok(Updated {
-                added: 0,
-                replaced: 0,
-                removed: 0,
-                documents: 0,
-            });
-        };
-        open
-    } else {
-        if place.used_bytes()? >= settings.storage_bytes {
-            return Err(limit(
-                "the application's indexes are full; remove documents, drop an index or ask the operator to raise max_storage_bytes",
-            ));
-        }
-        place.open_or_create(call, settings.indexes)?
-    };
+    if call.worker_threads() < 3 {
+        return Err(limit("indexing requires at least 3 worker_threads"));
+    }
+    place.update(call, &settings, args.documents.is_empty(), |open| {
+        apply(call, open, args, &settings)
+    })
+}
+
+fn apply(call: &Call, mut open: Open, args: Update, settings: &Settings) -> Result<Updated> {
     let fields = open.fields;
+    // Compress on the existing worker instead of spawning extra threads.
+    open.index.settings_mut().docstore_compress_dedicated_thread = false;
     let mut writer = open
         .index
         .writer_with_options::<TantivyDocument>(
@@ -66,8 +60,13 @@ pub fn update(call: &Call, args: Update) -> Result<Updated> {
     // Only the writer changes the index, so these counts stay right.
     let reader = open.reader()?;
     let before = reader.searcher();
-    let removed = existing(&before, fields, args.remove.iter())?;
-    let replaced = existing(&before, fields, args.documents.iter().map(|one| &one.id))?;
+    let removed = existing(call, &before, fields, args.remove.iter())?;
+    let replaced = existing(
+        call,
+        &before,
+        fields,
+        args.documents.iter().map(|one| &one.id),
+    )?;
     let sent = count(args.documents.len());
     let documents = before
         .num_docs()
@@ -80,11 +79,15 @@ pub fn update(call: &Call, args: Update) -> Result<Updated> {
         )));
     }
 
+    drop(before);
+    drop(reader);
     stage(call, &writer, fields, &args.remove, args.documents)?;
     call.progress("saving", None);
     call.check_cancelled()?;
-    writer.commit().map_err(engine)?;
-    // The change is saved. Failing now would only claim that it is not.
+    let prepared = writer.prepare_commit().map_err(engine)?;
+    call.check_cancelled()?;
+    prepared.commit().map_err(engine)?;
+    // The batch is committed. A new index still needs its publication rename.
     call.progress("tidying", None);
     if let Err(error) = writer.wait_merging_threads() {
         eprintln!("Search could not tidy an index: {error}");
@@ -98,6 +101,7 @@ pub fn update(call: &Call, args: Update) -> Result<Updated> {
 }
 
 pub fn drop_index(call: &Call, args: &DropIndex) -> Result<Dropped> {
+    call.check_cancelled()?;
     let dropped = Place::of(call, &args.index)?.delete(call)?;
     Ok(Dropped { dropped })
 }
@@ -146,12 +150,14 @@ fn check(args: &Update, settings: &Settings) -> Result<()> {
 
 /// How many of the documents are in the index.
 fn existing<'a>(
+    call: &Call,
     searcher: &Searcher,
     fields: Fields,
     ids: impl Iterator<Item = &'a String>,
 ) -> Result<u64> {
     let mut total = 0_u64;
     for id in ids {
+        call.check_cancelled()?;
         let query = TermQuery::new(
             Term::from_field_text(fields.id, id),
             IndexRecordOption::Basic,
@@ -170,6 +176,7 @@ fn stage(
     documents: Vec<Document>,
 ) -> Result<()> {
     for id in remove {
+        call.check_cancelled()?;
         writer.delete_term(Term::from_field_text(fields.id, id));
     }
     let total = f64::from(u32::try_from(documents.len()).unwrap_or(u32::MAX));

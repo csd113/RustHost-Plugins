@@ -20,7 +20,9 @@ lifecycle = "on-demand"
 # could let an older copy of a document replace a newer one.
 max_concurrent_jobs = { default = 1, max = 1 }
 max_concurrent_requests = { default = 4 }
-worker_threads = { default = 1, min = 1 }
+# Tantivy needs one indexing, one merge and one segment update worker.
+# Lower operator budgets permit searches and drops only.
+worker_threads = { default = 3, min = 1 }
 job_timeout = { default = "2 min" }
 request_timeout = { default = "10 s" }
 

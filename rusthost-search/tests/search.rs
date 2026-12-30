@@ -29,7 +29,8 @@ fn wiki() -> Value {
 
 #[test]
 fn ranks_filters_pages_and_marks_matches() -> Test {
-    let host = Host::new()?;
+    let mut host = Host::new()?;
+    host.set("max_results", 64);
     let app = host.app("wiki-app");
     app.ok("update", wiki())?;
     // A match in the title counts for more.
@@ -71,6 +72,28 @@ fn ranks_filters_pages_and_marks_matches() -> Test {
             ]
         }))
     );
+    // Every match in a long title should be marked, even beyond the
+    // default fragment. A page too large for IPC must return a useful error.
+    let title = "a ".repeat(256);
+    let body = "a ".repeat(100);
+    let dense: Vec<_> = (0..64)
+        .map(|id| page(&format!("dense-{id}"), &title, &body, PUBLIC, "notes"))
+        .collect();
+    app.ok("update", json!({"index": "dense", "documents": dense}))?;
+    let search = |limit| json!({"index": "dense", "query": "a", "access": PUBLIC, "limit": limit});
+    app.refused("search", search(64), code::LIMIT_EXCEEDED)?;
+    let found = app.ok("search", search(1))?;
+    let pieces = found
+        .pointer("/hits/0/title")
+        .and_then(Value::as_array)
+        .ok_or("long title")?;
+    assert_eq!(
+        pieces
+            .iter()
+            .filter(|piece| piece.get("match") == Some(&Value::Bool(true)))
+            .count(),
+        256
+    );
     Ok(())
 }
 
@@ -91,6 +114,11 @@ fn a_job_changes_everything_or_nothing() -> Test {
     let late = app.call("update", edit.clone(), 0)?;
     assert_eq!(
         late.error.map(|error| error.code).as_deref(),
+        Some(code::CANCELLED)
+    );
+    let dropped = app.call("drop", json!({"index": "wiki"}), 0)?;
+    assert_eq!(
+        dropped.error.map(|error| error.code).as_deref(),
         Some(code::CANCELLED)
     );
     assert_eq!(app.find("tea", PUBLIC, json!({}))?.0, 2);
@@ -114,6 +142,13 @@ fn nobody_finds_what_is_not_theirs() -> Test {
     assert_eq!(app.find("budget", PUBLIC, json!({}))?, (0, vec![]));
     assert_eq!(app.find("budget", &["user:12", "Staff"], json!({}))?.0, 0);
     assert_eq!(app.find("tea", &["public", "user:1"], json!({}))?.0, 3);
+    // A replacement revokes the old label and removes the old filter.
+    let changed = page("pot", "Kettles", "A kettle for tea.", &["staff"], "kitchen");
+    app.ok("update", json!({"index":"wiki", "documents":[changed]}))?;
+    assert_eq!(app.find("tea", PUBLIC, json!({}))?, (1, vec!["tea".into()]));
+    let old = json!({"filters":[{"name":"topic","values":["tools"]}]});
+    assert_eq!(app.find("kettle", &["staff"], old)?.0, 0);
+    assert_eq!(app.find("kettle", &["staff"], json!({}))?.0, 1);
     // What a visitor types is only ever text.
     for query in ["access:staff", "* OR budget", "filter:drinks", "id:plan"] {
         assert_eq!(app.find(query, PUBLIC, json!({}))?.0, 0, "{query}");
@@ -136,15 +171,20 @@ fn nobody_finds_what_is_not_theirs() -> Test {
         (1, vec!["mine".into()])
     );
     other.ok("drop", json!({"index": "wiki"}))?;
-    assert_eq!(app.find("tea", PUBLIC, json!({}))?.0, 2);
+    assert_eq!(app.find("tea", PUBLIC, json!({}))?, (1, vec!["tea".into()]));
     Ok(())
 }
 
 #[test]
 fn limits_leave_room_for_repair() -> Test {
     let mut host = Host::new()?;
-    host.set("max_documents", 4);
+    host.set("max_documents", 3);
     host.set("max_indexes", 1);
+    let app = host.app("wiki-app");
+    app.refused("update", wiki(), code::LIMIT_EXCEEDED)?;
+    let absent = json!({"index":"wiki","query":"tea","access":PUBLIC});
+    app.refused("search", absent, "rusthost-search.index-missing")?;
+    host.set("max_documents", 4);
     host.app("wiki-app").ok("update", wiki())?;
     let app = host.app("wiki-app");
     let extra = |index: &str| json!({"index": index, "documents": [page("extra", "Extra", "", &["public"], "tools")]});
@@ -165,7 +205,10 @@ fn limits_leave_room_for_repair() -> Test {
     let host = Host::new()?;
     let app = host.app("wiki-app");
     app.ok("update", wiki())?;
-    fs::write(host.state().join("apps/wiki-app/index-wiki/meta.json"), "{")?;
+    let meta = host.state().join("apps/wiki-app/index-wiki/meta.json");
+    fs::remove_file(&meta)?;
+    app.refused("update", extra("wiki"), "rusthost-search.index-unusable")?;
+    fs::write(meta, "{")?;
     let search = json!({"index": "wiki", "query": "tea", "access": ["public"]});
     app.refused("search", search, "rusthost-search.index-unusable")?;
     app.refused("update", wiki(), "rusthost-search.index-unusable")?;
