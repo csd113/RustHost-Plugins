@@ -1,0 +1,55 @@
+format = 1
+id = "rusthost-search"
+name = "Search"
+version = "0.1.0"
+description = "Private full-text search for applications"
+license = "MIT"
+homepage = "https://github.com/csd113/RustHost-Plugins"
+issues = "https://github.com/csd113/RustHost-Plugins/issues"
+settings = "schemas/settings.json"
+
+[compatibility]
+protocol = [1]
+
+[process]
+executable = "bin/rusthost-search"
+lifecycle = "on-demand"
+
+[limits]
+# One job at a time keeps updates in the order they were queued. Two at once
+# could let an older copy of a document replace a newer one.
+max_concurrent_jobs = { default = 1, max = 1 }
+max_concurrent_requests = { default = 4 }
+worker_threads = { default = 1, min = 1 }
+job_timeout = { default = "2 min" }
+request_timeout = { default = "10 s" }
+
+[[operations]]
+id = "rusthost-search.update"
+summary = "Add, replace and remove documents in one index"
+permission = "Keep a private searchable copy of the documents the application sends"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator"]
+params = "schemas/update-params.json"
+result = "schemas/update-result.json"
+
+[[operations]]
+id = "rusthost-search.drop"
+summary = "Delete one index with all its documents"
+permission = "Delete the application's own search indexes"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator"]
+params = "schemas/drop-params.json"
+result = "schemas/drop-result.json"
+
+[[operations]]
+id = "rusthost-search.search"
+summary = "Find the best matching documents a reader may see"
+permission = "Search the application's own indexes"
+since = "0.1.0"
+kind = "request"
+callers = ["app", "operator"]
+params = "schemas/search-params.json"
+result = "schemas/search-result.json"

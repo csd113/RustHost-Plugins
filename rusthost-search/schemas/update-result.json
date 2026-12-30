@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "added": { "type": "integer", "minimum": 0 },
+    "replaced": { "type": "integer", "minimum": 0 },
+    "removed": { "type": "integer", "minimum": 0 },
+    "documents": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Documents in the index afterwards."
+    }
+  },
+  "required": ["added", "replaced", "removed", "documents"]
+}

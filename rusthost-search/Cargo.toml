@@ -1,0 +1,29 @@
+[package]
+name = "rusthost-search"
+version = "0.1.0"
+description = "Private full-text search for RustHost applications"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[package.metadata.ci]
+check-targets = [
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
+[lints]
+workspace = true
+
+[dependencies]
+rusthost-plugin.workspace = true
+serde = { version = "1.0.230", features = ["derive"] }
+tantivy = { version = "0.27.0", default-features = false, features = ["lz4-compression", "mmap"] }
+
+[dev-dependencies]
+serde_json = "1.0.157"
+tempfile = "3.27.0"
