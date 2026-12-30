@@ -1,6 +1,6 @@
 //! Copies of application databases.
 
-use std::{path::Path, time::Duration};
+use std::{path::Path, sync::mpsc, thread, time::Duration};
 
 use rusqlite::{
     Connection, OpenFlags,
@@ -62,8 +62,43 @@ pub fn snapshot(call: &Call, live: &Path, to: &Path) -> Result<()> {
 }
 
 /// Check a private copy, and report every upload that it knows.
-pub fn check(path: &Path, upload: &mut dyn FnMut(&str, u64) -> Result<()>) -> Result<()> {
+pub fn check(
+    call: &Call,
+    path: &Path,
+    upload: &mut dyn FnMut(&str, u64) -> Result<()>,
+) -> Result<()> {
+    call.check_cancelled()?;
     let database = open(path).map_err(|error| unusable(&error))?;
+    // quick_check can scan the entire database before returning its first row.
+    // The SDK call is borrowed, so it cannot live in a 'static SQLite hook.
+    let interrupt = database.get_interrupt_handle();
+    let result = thread::scope(|scope| {
+        let (done, wait) = mpsc::channel::<()>();
+        thread::Builder::new()
+            .spawn_scoped(scope, move || {
+                while wait.recv_timeout(Duration::from_millis(50))
+                    == Err(mpsc::RecvTimeoutError::Timeout)
+                {
+                    if call.is_cancelled() {
+                        interrupt.interrupt();
+                    }
+                }
+            })
+            .map_err(crate::failed("Cannot monitor database cancellation"))?;
+        let result = inspect(&database, call, upload);
+        drop(done);
+        result
+    });
+    // Keep the host's cancellation or timeout error when SQLite interrupts a query.
+    call.check_cancelled()?;
+    result
+}
+
+fn inspect(
+    database: &Connection,
+    call: &Call,
+    upload: &mut dyn FnMut(&str, u64) -> Result<()>,
+) -> Result<()> {
     // It may come from an archive, whose schema must not call anything.
     database
         .execute_batch("PRAGMA trusted_schema = OFF;")
@@ -79,6 +114,7 @@ pub fn check(path: &Path, upload: &mut dyn FnMut(&str, u64) -> Result<()>) -> Re
         .map_err(|error| unusable(&error))?;
     let mut rows = query.query([]).map_err(|error| unusable(&error))?;
     while let Some(row) = rows.next().map_err(|error| unusable(&error))? {
+        call.check_cancelled()?;
         let (id, size) = (
             row.get::<_, String>(0).map_err(|error| unusable(&error))?,
             row.get::<_, i64>(1).map_err(|error| unusable(&error))?,

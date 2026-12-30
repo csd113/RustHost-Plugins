@@ -104,11 +104,35 @@ fn absent_is_fine(result: io::Result<()>) -> io::Result<()> {
 /// Links do not count as existing folders or files, but as something else.
 pub fn plain(path: &Path) -> io::Result<Option<Metadata>> {
     match fs::symlink_metadata(path) {
+        #[cfg(windows)]
+        Ok(found) if std::os::windows::fs::MetadataExt::file_attributes(&found) & 0x400 != 0 => {
+            Err(io::Error::other("a reparse point is in the way"))
+        }
         Ok(found) if found.is_dir() || found.is_file() => Ok(Some(found)),
         Ok(_) => Err(io::Error::other("a link or special file is in the way")),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+/// Reject links in any component, including the existing part of a new path.
+pub fn inside(data: &Path, name: &str) -> io::Result<PathBuf> {
+    #[cfg(windows)]
+    if !crate::archive::fits_windows(name) {
+        return Err(io::Error::other("invalid Windows path in the data folder"));
+    }
+    let mut path = data.to_owned();
+    for part in name.split('/') {
+        let mut components = Path::new(part).components();
+        if !matches!(components.next(), Some(Component::Normal(piece)) if piece == part)
+            || components.next().is_some()
+        {
+            return Err(io::Error::other("invalid path in the data folder"));
+        }
+        path.push(part);
+        plain(&path)?;
+    }
+    Ok(path)
 }
 
 /// Whether there is something that a replacement would take away.
@@ -208,6 +232,28 @@ pub fn sync_parent(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Files were synced on write. Persist nested directory entries bottom up too.
+#[cfg(unix)]
+pub fn sync_staged(call: &Call, root: &Path) -> Result<()> {
+    let failed = failed("The restored folders could not be synchronized");
+    let mut pending = vec![(root.to_owned(), fs::read_dir(root).map_err(&failed)?)];
+    while let Some((folder, entries)) = pending.last_mut() {
+        call.check_cancelled()?;
+        if let Some(entry) = entries.next() {
+            let entry = entry.map_err(&failed)?;
+            if entry.file_type().map_err(&failed)?.is_dir() {
+                pending.push((entry.path(), fs::read_dir(entry.path()).map_err(&failed)?));
+            }
+        } else {
+            File::open(folder)
+                .and_then(|file| file.sync_all())
+                .map_err(&failed)?;
+            pending.pop();
+        }
+    }
+    sync_parent(root).map_err(failed)
+}
+
 /// Fail early. Elsewhere than on Unix, a full disk is noticed when it is full,
 /// which is also before anything live changes.
 pub fn require_space(folder: &Path, needed: u64) -> Result<()> {
@@ -271,11 +317,18 @@ pub type Visit<'a> = dyn FnMut(&str, &Path) -> Result<()> + 'a;
 
 /// Visit the regular files below a folder in the byte order of their names.
 /// Returns how many links and special files there are, which are not followed.
-pub fn walk(folder: &Path, name: &str, visit: &mut Visit<'_>) -> Result<u64> {
-    walk_in(folder, name, MAX_DEPTH, visit)
+pub fn walk(call: &Call, folder: &Path, name: &str, visit: &mut Visit<'_>) -> Result<u64> {
+    walk_in(call, folder, name, MAX_DEPTH, visit)
 }
 
-fn walk_in(folder: &Path, name: &str, depth: u32, visit: &mut Visit<'_>) -> Result<u64> {
+fn walk_in(
+    call: &Call,
+    folder: &Path,
+    name: &str,
+    depth: u32,
+    visit: &mut Visit<'_>,
+) -> Result<u64> {
+    call.check_cancelled()?;
     let unreadable = failed("A folder could not be read");
     let Some(depth) = depth.checked_sub(1) else {
         return Err(refuse("the folders are nested too deeply"));
@@ -283,6 +336,7 @@ fn walk_in(folder: &Path, name: &str, depth: u32, visit: &mut Visit<'_>) -> Resu
     let mut found = Vec::new();
     let mut skipped = 0_u64;
     for entry in fs::read_dir(folder).map_err(&unreadable)? {
+        call.check_cancelled()?;
         let entry = entry.map_err(&unreadable)?;
         let kind = entry.file_type().map_err(&unreadable)?;
         if !kind.is_dir() && !kind.is_file() {
@@ -300,7 +354,7 @@ fn walk_in(folder: &Path, name: &str, depth: u32, visit: &mut Visit<'_>) -> Resu
     found.sort_unstable();
     for (name, path) in found {
         if name.ends_with('/') {
-            skipped = skipped.saturating_add(walk_in(&path, &name, depth, visit)?);
+            skipped = skipped.saturating_add(walk_in(call, &path, &name, depth, visit)?);
         } else {
             visit(&name, &path)?;
         }

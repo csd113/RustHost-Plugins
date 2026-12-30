@@ -2,7 +2,7 @@
 
 use std::{fs, io};
 
-use super::{fits_windows, move_new};
+use super::{fits_windows, move_new, partial, publish};
 
 #[test]
 fn names_that_windows_changes_or_refuses_are_found() {
@@ -39,5 +39,24 @@ fn an_archive_is_never_moved_over_another() -> io::Result<()> {
     move_new(&partial, &target, &claim)?;
     assert_eq!(fs::read_to_string(&target)?, "new");
     assert_eq!(fs::read_dir(temp.path())?.count(), 1);
+    Ok(())
+}
+
+#[test]
+fn shared_destination_isolates_concurrent_writers() -> io::Result<()> {
+    use std::io::Write as _;
+    let disk = tempfile::tempdir()?;
+    let (mut first, one) = partial(disk.path())?;
+    first.write_all(b"first")?;
+    let (mut second, two) = partial(disk.path())?;
+    second.write_all(b"second")?;
+    drop((first, second));
+    let name =
+        publish(&two, disk.path(), "site").map_err(|error| io::Error::other(error.message))?;
+    drop(two);
+    assert_eq!(fs::read(&one)?, b"first");
+    drop(one);
+    assert_eq!(fs::read(disk.path().join(name))?, b"second");
+    assert_eq!(fs::read_dir(disk.path())?.count(), 1);
     Ok(())
 }

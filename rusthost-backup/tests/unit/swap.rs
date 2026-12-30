@@ -2,7 +2,7 @@
 
 use std::{fs, path::Path};
 
-use super::{CLOSED, Journal, Swap, recover};
+use super::{CLOSED, Journal, STAGED_PREFIX, Swap, recover};
 use crate::instance::DEPLOYMENT;
 
 type Test = Result<(), Box<dyn std::error::Error>>;
@@ -19,8 +19,8 @@ fn interruptions_are_undone_or_completed() -> Test {
         let data = temp.path();
         for (name, text) in [
             ("site/index.html", "old"),
-            ("staged/site/index.html", "new"),
-            ("staged/app-data/notes/owner.toml", "new"),
+            (&format!("{STAGED_PREFIX}site/index.html"), "new"),
+            (&format!("{STAGED_PREFIX}app-data/notes/owner.toml"), "new"),
             (DEPLOYMENT, "old record"),
         ] {
             let path = data.join(name);
@@ -29,8 +29,8 @@ fn interruptions_are_undone_or_completed() -> Test {
         }
         let swap = |live: &str, existed| Swap {
             live: live.to_owned(),
-            staged: format!("staged/{live}"),
-            aside: format!("backups/replaced/{live}"),
+            staged: format!("{STAGED_PREFIX}{live}"),
+            aside: format!("backups/replaced-20260101T000000Z/{live}"),
             existed,
         };
         let swaps = vec![swap("site", true), swap("app-data/notes", false)];
@@ -45,8 +45,11 @@ fn interruptions_are_undone_or_completed() -> Test {
         }
         // Half of the first exchange, then all of it, then the second.
         if steps == 2 {
-            fs::create_dir_all(data.join("backups/replaced"))?;
-            fs::rename(data.join("site"), data.join("backups/replaced/site"))?;
+            fs::create_dir_all(data.join("backups/replaced-20260101T000000Z"))?;
+            fs::rename(
+                data.join("site"),
+                data.join("backups/replaced-20260101T000000Z/site"),
+            )?;
         }
         if steps == 3 {
             let first = Journal {
@@ -62,6 +65,17 @@ fn interruptions_are_undone_or_completed() -> Test {
             // Complete except for the journal.
             fs::write(data.join(DEPLOYMENT), "new record")?;
         }
+        if steps == 4 {
+            // Validate every entry before reversing even the last move.
+            let mut inconsistent = journal.clone();
+            let first = inconsistent.swaps.first_mut().ok_or("missing first swap")?;
+            first.aside = "backups/other/site".to_owned();
+            fs::write(&path, serde_json::to_vec(&inconsistent)?)?;
+            assert!(recover(data, &path).is_err());
+            assert!(data.join("app-data/notes").exists());
+            assert_eq!(read(data, DEPLOYMENT).as_deref(), Some(CLOSED));
+            fs::write(&path, serde_json::to_vec(&journal)?)?;
+        }
 
         let undone = recover(data, &path)?;
         let is_new = steps == 5;
@@ -75,9 +89,15 @@ fn interruptions_are_undone_or_completed() -> Test {
         assert_eq!(read(data, DEPLOYMENT).as_deref(), Some(record));
         assert_eq!(data.join("app-data/notes").exists(), is_new);
         // Set aside with the data that it belongs to, or not at all.
-        let kept = read(data, &format!("backups/replaced/{DEPLOYMENT}"));
+        let kept = read(
+            data,
+            &format!("backups/replaced-20260101T000000Z/{DEPLOYMENT}"),
+        );
         assert_eq!(kept.as_deref(), is_new.then_some("old record"));
-        assert_eq!(data.join("backups/replaced").exists(), is_new);
+        assert_eq!(
+            data.join("backups/replaced-20260101T000000Z").exists(),
+            is_new
+        );
         assert_eq!(recover(data, &path)?, None);
     }
     Ok(())

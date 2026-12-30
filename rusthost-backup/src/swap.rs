@@ -8,12 +8,45 @@
 
 use std::{fs, io, io::Write as _, path::Path};
 
+use rusthost_package::id::PackageId;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    instance::DEPLOYMENT,
-    storage::{plain, private_dir, private_file, remove_file, replace, sync_parent},
+    archive::{DEV_TLS, MANUAL_CERT, MANUAL_KEY},
+    failed,
+    instance::{BACKUPS, Config, DEPLOYMENT, Instance, SETTINGS},
+    refuse,
+    storage::{
+        inside, overlap, plain, private_dir, private_file, read_text, remove_file, replace,
+        sync_parent,
+    },
 };
+
+pub const STAGED_PREFIX: &str = concat!("plugins/", env!("CARGO_PKG_NAME"), "/state/staged/");
+
+/// Every part is exchanged on its own, so no place may be inside another one,
+/// or be something that the exchange itself needs.
+pub fn check_places<'a>(data: &Path, moves: impl Iterator<Item = &'a str>) -> crate::Result<()> {
+    let own = format!("plugins/{}/state", env!("CARGO_PKG_NAME"));
+    let place =
+        |name: &str| inside(data, name).map_err(failed("The current data cannot be replaced"));
+    let mut taken = Vec::new();
+    for name in [BACKUPS, "runtime/app", &own] {
+        taken.push((name, place(name)?));
+    }
+    for live in moves {
+        let path = place(live)?;
+        if let Some((other, _)) = taken.iter().find(|(_, other)| overlap(other, &path)) {
+            return Err(refuse(format!(
+                "nothing was changed, because `{live}` and `{other}` in the data folder overlap; \
+                 give the site and each file of [tls.manual_cert] a place of its own in \
+                 settings.toml, or restore without that part"
+            )));
+        }
+        taken.push((live, path));
+    }
+    Ok(())
+}
 
 const CLOSED: &str = "# A restore was interrupted. Stop RustHost and run:
 #   rusthost-engine plugin call rusthost-backup.recover
@@ -57,7 +90,7 @@ fn rename(data: &Path, from: &str, to: &str) -> io::Result<()> {
     sync_parent(&to)
 }
 
-fn publish(data: &Path, record: Option<&str>) -> io::Result<()> {
+pub fn publish(data: &Path, record: Option<&str>) -> io::Result<()> {
     let path = data.join(DEPLOYMENT);
     record.map_or_else(
         || remove_file(&path).and_then(|()| sync_parent(&path)),
@@ -73,12 +106,60 @@ fn read_record(data: &Path) -> io::Result<Option<String>> {
 }
 
 impl Journal {
-    /// Close the site. From here on, only [`Self::commit`] or [`recover`] opens
+    /// Recheck the whole plan before touching a single path. During recovery the
+    /// intended settings may still be staged or may already have moved live.
+    fn validate(&self, data: &Path) -> io::Result<()> {
+        let invalid = || io::Error::other("invalid restore journal paths");
+        inside(data, DEPLOYMENT)?;
+        check_places(data, self.swaps.iter().map(|swap| swap.live.as_str()))
+            .map_err(|error| io::Error::other(error.message))?;
+        let first = self.swaps.first().ok_or_else(invalid)?;
+        let root = first
+            .aside
+            .strip_suffix(&first.live)
+            .and_then(|s| s.strip_suffix('/'))
+            .filter(|s| {
+                s.strip_prefix("backups/replaced-").is_some_and(|stamp| {
+                    !stamp.is_empty()
+                        && stamp
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || matches!(b, b'T' | b'Z' | b'-'))
+                })
+            })
+            .ok_or_else(invalid)?;
+        inside(data, &format!("{root}/{DEPLOYMENT}"))?;
+        let mut settings = data.join(SETTINGS);
+        if self.swaps.iter().any(|swap| swap.live == SETTINGS) {
+            let staged = inside(data, &format!("{STAGED_PREFIX}{SETTINGS}"))?;
+            if plain(&staged)?.is_some() {
+                settings = staged;
+            }
+        }
+        let text = read_text(&settings, "The restore settings")
+            .map_err(|error| io::Error::other(error.message))?;
+        let config = Config::parse(&text.unwrap_or_default())
+            .map_err(|error| io::Error::other(error.message))?;
+        for swap in &self.swaps {
+            inside(data, &swap.staged)?;
+            inside(data, &swap.aside)?;
+            let unit = swap
+                .staged
+                .strip_prefix(STAGED_PREFIX)
+                .ok_or_else(invalid)?;
+            if swap.aside != format!("{root}/{}", swap.live)
+                || !valid_destination(&config, unit, &swap.live)
+            {
+                return Err(invalid());
+            }
+        }
+        Ok(())
+    }
+
+    /// Close the site. From here on, only [`publish`] or [`recover`] opens
     /// it again.
     pub fn begin(&self, data: &Path, journal: &Path) -> io::Result<()> {
-        if let Some(folder) = data.join(DEPLOYMENT).parent() {
-            private_dir(folder)?;
-        }
+        self.validate(data)?;
+        prepare(data, DEPLOYMENT)?;
         replace(journal, &serde_json::to_string(self)?)?;
         publish(data, Some(CLOSED))
     }
@@ -92,7 +173,7 @@ impl Journal {
     }
 
     /// Set the old data aside and put the restored data in its place. `record`
-    /// is the one that [`Self::commit`] will publish.
+    /// is the one that [`publish`] will install.
     pub fn exchange(&self, data: &Path, record: Option<&str>) -> io::Result<()> {
         let sets_aside =
             self.record.as_deref() != record || self.swaps.iter().any(|swap| swap.existed);
@@ -112,13 +193,6 @@ impl Journal {
             rename(data, &swap.staged, &swap.live)?;
         }
         Ok(())
-    }
-
-    /// Open the site with the restored record.
-    pub fn commit(data: &Path, journal: &Path, record: Option<&str>) -> io::Result<()> {
-        publish(data, record)?;
-        remove_file(journal)?;
-        sync_parent(journal)
     }
 
     /// Whether the restored data counts.
@@ -175,21 +249,49 @@ impl Journal {
     }
 }
 
+fn valid_destination(config: &Config, unit: &str, live: &str) -> bool {
+    match unit {
+        "site" => live == config.site(),
+        MANUAL_CERT | MANUAL_KEY => config.manual_cert().is_ok_and(|paths| {
+            paths.is_some_and(|[cert, key]| live == if unit == MANUAL_CERT { cert } else { key })
+        }),
+        _ if unit != live => false,
+        SETTINGS | DEV_TLS => true,
+        _ if unit == Instance::onion_unit() => true,
+        _ => unit
+            .strip_prefix("app-data/")
+            .or_else(|| {
+                unit.strip_prefix("plugins/")?
+                    .strip_suffix("/settings.toml")
+            })
+            .is_some_and(|id| id.parse::<PackageId>().is_ok()),
+    }
+}
+
+pub fn finish(journal: &Path) -> io::Result<()> {
+    remove_file(journal)?;
+    sync_parent(journal)
+}
+
 /// End an interrupted restore. Returns whether the old data is back, or `None`
 /// if there was nothing to do.
 pub fn recover(data: &Path, journal: &Path) -> io::Result<Option<bool>> {
+    plain(journal)?;
     let text = match fs::read_to_string(journal) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         text => text?,
     };
     let found: Journal = serde_json::from_str(&text)?;
+    found.validate(data)?;
     let was_undone = !found.is_complete(data)?;
     // Otherwise the site was not closed yet, or is open again.
     if read_record(data)?.as_deref() == Some(CLOSED) {
         found.roll_back(data)?;
+    } else {
+        // Retry a possibly interrupted deployment-directory sync before cleanup.
+        sync_parent(&data.join(DEPLOYMENT))?;
     }
-    remove_file(journal)?;
-    sync_parent(journal)?;
+    finish(journal)?;
     Ok(Some(was_undone))
 }
 

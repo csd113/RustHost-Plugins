@@ -26,9 +26,7 @@ use crate::{
     failed,
     instance::{BACKUPS, Config, DEPLOYMENT, Deployment, Instance, SETTINGS, owner},
     internal, refuse,
-    storage::{
-        self, free_name, has_content, overlap, plain, private_dir, private_file, read_text, resolve,
-    },
+    storage::{self, free_name, has_content, plain, private_dir, private_file, read_text},
     swap::{self, Journal, Swap},
     unavailable,
 };
@@ -143,7 +141,7 @@ impl Plan {
             };
             moves.push((unit.clone(), live));
         }
-        check_places(at, &moves)?;
+        swap::check_places(&at.data, moves.iter().map(|(_, live)| live.as_str()))?;
         let mut replaces = Vec::new();
         for (_, live) in &moves {
             if has_content(&at.data.join(live))
@@ -170,31 +168,6 @@ impl Plan {
     }
 }
 
-/// Every part is exchanged on its own, so no place may be inside another one,
-/// or be something that the exchange itself needs.
-fn check_places(at: &Instance, moves: &[(String, String)]) -> Result<()> {
-    let own = format!("plugins/{}/state", env!("CARGO_PKG_NAME"));
-    let place = |name: &str| {
-        resolve(&at.data.join(name)).map_err(failed("The current data cannot be replaced"))
-    };
-    let mut taken = Vec::new();
-    for name in [BACKUPS, "runtime/app", &own] {
-        taken.push((name, place(name)?));
-    }
-    for (_, live) in moves {
-        let path = place(live)?;
-        if let Some((other, _)) = taken.iter().find(|(_, other)| overlap(other, &path)) {
-            return Err(refuse(format!(
-                "nothing was changed, because `{live}` and `{other}` in the data folder overlap; \
-                 give the site and each file of [tls.manual_cert] a place of its own in \
-                 settings.toml, or restore without that part"
-            )));
-        }
-        taken.push((live, path));
-    }
-    Ok(())
-}
-
 /// An archive that was read to its end, and what it would replace here.
 struct Checked {
     contents: Contents,
@@ -203,8 +176,24 @@ struct Checked {
 }
 
 /// The settings that count after the restore.
-fn config(at: &Instance, restored: Option<&str>) -> Result<Config> {
-    restored.map_or_else(|| at.config(), Config::parse)
+fn config(at: &Instance, kind: Kind, restored: Option<&str>, include: &[Extra]) -> Result<Config> {
+    let current = at.config()?;
+    let config = if let Some(text) = restored {
+        let incoming = Config::parse(text)?;
+        if kind == Kind::AppData && incoming.site() != current.site() {
+            return Err(incompatible(
+                "a data-only restore cannot change the site directory; leave out settings",
+            ));
+        }
+        current.check_site_tls(&at.data, incoming.site())?;
+        incoming
+    } else {
+        current
+    };
+    if kind != Kind::AppData || restored.is_some() || include.contains(&Extra::Tls) {
+        config.check_site_tls(&at.data, config.site())?;
+    }
+    Ok(config)
 }
 
 /// `staged` has the wanted settings of the server, if there are any.
@@ -223,7 +212,15 @@ fn check(at: &Instance, contents: Contents, include: &[Extra], staged: &Path) ->
         }
     }
     let settings = read_text(&staged.join(SETTINGS), "The restored settings")?;
-    let config = config(at, settings.as_deref())?;
+    let config = config(at, contents.manifest.kind, settings.as_deref(), include)?;
+    if include.contains(&Extra::Tls)
+        && contents.separate_tls
+        && config.manual_cert()?.is_some_and(|[cert, key]| cert == key)
+    {
+        return Err(incompatible(
+            "the archive has separate TLS files; configure distinct certificate and key paths or restore the archived settings",
+        ));
+    }
     let mut plan = Plan::new(at, &contents.manifest, &contents.units, include, &config)?;
     if contents
         .manifest
@@ -310,7 +307,7 @@ fn unpack(staged: &Path, item: &Item<'_>) -> Result<File> {
 
 /// Check the unpacked files as `RustHost` will need them. Returns the text of
 /// the deployment record.
-fn check_staged(staged: &Path, manifest: &Manifest) -> Result<Option<String>> {
+fn check_staged(call: &Call, staged: &Path, manifest: &Manifest) -> Result<Option<String>> {
     let damaged = |what: &str| {
         CallError::new(
             code::UNSUPPORTED_INPUT,
@@ -327,27 +324,29 @@ fn check_staged(staged: &Path, manifest: &Manifest) -> Result<Option<String>> {
     let uploads = folder.join("files");
     let unusable = failed("The restored uploads cannot be used");
     let mut stored = if plain(&uploads).map_err(&unusable)?.is_some() {
-        fs::read_dir(&uploads).map_err(&unusable)?.count()
+        let mut count = 0_usize;
+        for entry in fs::read_dir(&uploads).map_err(&unusable)? {
+            call.check_cancelled()?;
+            entry.map_err(&unusable)?;
+            count = count.saturating_add(1);
+        }
+        count
     } else {
         0
     };
     let copy = folder.join("database.sqlite");
     if plain(&copy).map_err(&unusable)?.is_some() {
-        database::check(&copy, &mut |id, size| {
+        database::check(call, &copy, &mut |id, size| {
             let path = uploads.join(id);
             if !fs::symlink_metadata(&path).is_ok_and(|found| found.len() == size) {
                 return Err(damaged("an upload is missing"));
             }
-            // As RustHost itself stores them.
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).map_err(&unusable)?;
-            }
             stored = stored.saturating_sub(1);
             Ok(())
         })?;
-        File::open(&copy)
+        File::options()
+            .write(true)
+            .open(&copy)
             .and_then(|file| file.sync_all())
             .map_err(&unusable)?;
     }
@@ -393,7 +392,7 @@ pub fn restore(call: &Call, args: &Restore) -> Result<Restored> {
         .settings
         .as_deref()
         .filter(|_| is_wanted(SETTINGS, &args.include));
-    let config = config(&at, settings)?;
+    let config = config(&at, outline.manifest.kind, settings, &args.include)?;
     let plan = Plan::new(
         &at,
         &outline.manifest,
@@ -437,7 +436,7 @@ pub fn restore(call: &Call, args: &Restore) -> Result<Restored> {
         return Err(unconfirmed(&found.plan));
     }
     call.progress("Checking the restored files", None);
-    let record = check_staged(&staged, &found.contents.manifest)?;
+    let record = check_staged(call, &staged, &found.contents.manifest)?;
     if found.plan.secrets == Secrets::KeptCurrent
         && let Some(app) = &found.contents.manifest.app
     {
@@ -453,6 +452,8 @@ pub fn restore(call: &Call, args: &Restore) -> Result<Restored> {
     })
     .map_err(&unusable)?;
     let journal = journal(&at, &found.plan, &staged, &aside)?;
+    #[cfg(unix)]
+    storage::sync_staged(call, &staged)?;
     // Unpacking can take hours. This also notices that the caller has ended,
     // and with it the lock that it may have held.
     call.check_cancelled()?;
@@ -483,7 +484,7 @@ fn journal(at: &Instance, plan: &Plan, staged: &Path, aside: &str) -> Result<Jou
         }
         swaps.push(Swap {
             live: live.clone(),
-            staged: format!("plugins/{}/state/{STAGED}/{unit}", env!("CARGO_PKG_NAME")),
+            staged: format!("{}{unit}", swap::STAGED_PREFIX),
             aside: format!("{aside}/{live}"),
             existed: plain(&at.data.join(live)).map_err(&unusable)?.is_some(),
         });
@@ -509,18 +510,23 @@ fn exchange(at: &Instance, journal: &Journal, record: Option<&str>) -> Result<()
             error.message
         ))
     })?;
-    let result = swapped.and_then(|()| Journal::commit(&at.data, &path, record));
-    let Err(error) = result else {
-        return Ok(());
+    let activated = swapped.and_then(|()| swap::publish(&at.data, record));
+    let Err(error) = activated else {
+        return swap::finish(&path).map_err(failed(
+            "The restored data is active, but journal cleanup failed; check status before retrying",
+        ));
     };
+    // The deployment rename can succeed even when its subsequent sync fails.
+    if journal.is_complete(&at.data).is_ok_and(|complete| complete) {
+        return Err(failed(
+            "The restored data is active but may not be durable; run rusthost-backup.recover",
+        )(error));
+    }
     match swap::recover(&at.data, &path) {
-        // Only the journal could not be removed at first.
-        Ok(Some(false)) => Ok(()),
+        Ok(Some(false)) => Err(failed("The restored data is active but may not be durable")(error)),
         Ok(_) => Err(failed("Nothing was changed, because the restore failed")(
             error,
         )),
-        // Still only the journal. A later `recover` finds nothing to undo.
-        Err(_) if journal.is_complete(&at.data).is_ok_and(|complete| complete) => Ok(()),
         Err(_second) => Err(failed(
             "The restore failed and could not be undone; correct the cause and run \
              rusthost-backup.recover",

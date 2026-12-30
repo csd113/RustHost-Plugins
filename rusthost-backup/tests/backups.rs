@@ -97,8 +97,23 @@ fn overlapping_places_are_refused_before_unpacking() -> Test {
         data.write(dev, "development")?;
         data.write(place, "current")?;
         let tls = format!("[tls.manual_cert]\ncert_path = \"{place}\"\nkey_path = \"{place}\"\n");
-        data.write("settings.toml", tls)?;
+        data.write("certs/safe.pem", "synthetic")?;
+        data.write(
+            "settings.toml",
+            "[tls.manual_cert]\ncert_path = \"certs/safe.pem\"\nkey_path = \"certs/safe.pem\"\n",
+        )?;
         let archive = data.create(json!({ "include": ["tls"] }))?;
+        data.write("settings.toml", tls)?;
+        if place.starts_with("site/") {
+            assert_eq!(
+                refused(data.call("create", json!({})))?,
+                "invalid-arguments"
+            );
+            assert_eq!(
+                refused(data.call("preview", json!({"archive": archive})))?,
+                "invalid-arguments"
+            );
+        }
         // Refused for the places, before anyone looks at the confirmation.
         let args = json!({ "archive": archive, "include": ["tls"], "confirm": "000000000000" });
         let Err(error) = data.call("restore", args)? else {
@@ -107,9 +122,30 @@ fn overlapping_places_are_refused_before_unpacking() -> Test {
         assert!(error.message.contains("overlap"), "{}", error.message);
         assert_eq!(data.read(place)?, "current");
         assert!(!data.path("plugins/rusthost-backup/state/staged").exists());
-        // Without that part it works.
+        // A site containing a key cannot be exchanged even without TLS.
+        if place.starts_with("site/") {
+            data.write("settings.toml", "")?;
+        }
         data.restore(&archive)?;
     }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn restore_refuses_a_relocated_parent_before_writing() -> Test {
+    let data = Data::new()?;
+    data.write(
+        "settings.toml",
+        "[tls.manual_cert]\ncert_path = \"certs/a.pem\"\nkey_path = \"certs/a.pem\"\n",
+    )?;
+    data.write("certs/a.pem", "archived")?;
+    let archive = data.create(json!({"include": ["tls"]}))?;
+    let elsewhere = tempfile::tempdir()?;
+    fs::rename(data.path("certs"), elsewhere.path().join("certs"))?;
+    std::os::unix::fs::symlink(elsewhere.path().join("certs"), data.path("certs"))?;
+    let args = json!({"archive": archive, "include": ["tls"]});
+    assert_eq!(refused(data.call("preview", args))?, "internal");
     Ok(())
 }
 
@@ -185,7 +221,12 @@ fn application_moves_with_consistent_data() -> Test {
     assert_eq!(refused(other.call("preview", only_data))?, "incompatible");
     // Without one it can, and the site stays as it is.
     fs::remove_file(other.path(DEPLOYMENT))?;
+    other.write("settings.toml", "[site]\ndirectory = \"other\"\n")?;
+    let redirected = json!({"archive": secret, "include": ["settings"]});
+    assert_eq!(refused(other.call("preview", redirected))?, "incompatible");
     other.restore(&secret)?;
+    assert!(other.read("settings.toml")?.contains("other"));
+    other.write("settings.toml", "")?;
     assert_eq!(
         other.read("app-data/guests/secrets.toml")?,
         "key = \"synthetic\"\n"
@@ -210,10 +251,16 @@ fn application_moves_with_consistent_data() -> Test {
 
 /// An archive with valid digests and any entries.
 fn forge(format: u32, entries: &[(&str, tar::EntryType)]) -> Test<Vec<u8>> {
-    let manifest = json!({
-        "format": format, "created": "", "kind": "static", "plugins": [], "sensitive": [],
-    })
-    .to_string();
+    forge_manifest(
+        &json!({
+            "format": format, "created": "", "kind": "static", "plugins": [], "sensitive": [],
+        }),
+        entries,
+    )
+}
+
+fn forge_manifest(manifest: &Value, entries: &[(&str, tar::EntryType)]) -> Test<Vec<u8>> {
+    let manifest = manifest.to_string();
     let mut out = tar::Builder::new(Vec::new());
     let mut sums = format!("{}  backup.json\n", sha256(manifest.as_bytes()));
     let mut add = |name: &str, kind, content: &str| -> Test {
@@ -238,6 +285,47 @@ fn forge(format: u32, entries: &[(&str, tar::EntryType)]) -> Test<Vec<u8>> {
     }
     add("SHA256SUMS", tar::EntryType::Regular, &sums)?;
     Ok(out.into_inner()?)
+}
+
+#[test]
+fn required_files_are_checked_before_publication_and_verification() -> Test {
+    let data = Data::new()?;
+    drop(application(&data)?);
+    fs::remove_file(data.path("app-data/guests/owner.toml"))?;
+    assert_eq!(
+        refused(data.call("create", json!({})))?,
+        "invalid-arguments"
+    );
+    assert_eq!(fs::read_dir(data.path("backups"))?.count(), 0);
+
+    let manifest = json!({
+        "format": 1, "created": "", "kind": "app-data", "plugins": [], "sensitive": [],
+        "app": {"id": "guests", "version": "1.2.0", "plugins": []}
+    });
+    data.write("backups/incomplete.tar", forge_manifest(&manifest, &[])?)?;
+    let args = json!({"archive": "incomplete.tar"});
+    assert_eq!(
+        refused(data.call("verify", args.clone()))?,
+        "unsupported-input"
+    );
+    for extra in ["app-secrets", "onion-identity", "tls"] {
+        let manifest = json!({
+            "format": 1, "created": "", "kind": "app-data", "plugins": [], "sensitive": [extra],
+            "app": {"id": "guests", "version": "1.2.0", "plugins": []}
+        });
+        data.write(
+            "backups/incomplete.tar",
+            forge_manifest(
+                &manifest,
+                &[("app-data/guests/owner.toml", tar::EntryType::Regular)],
+            )?,
+        )?;
+        assert_eq!(
+            refused(data.call("verify", args.clone()))?,
+            "unsupported-input"
+        );
+    }
+    Ok(())
 }
 
 #[test]
@@ -458,5 +546,26 @@ fn identity_is_included_and_restored_only_on_request() -> Test {
         data.read(&format!("{arti}/state/arti/key"))?,
         "marker onion"
     );
+    Ok(())
+}
+
+#[test]
+fn separate_tls_files_cannot_be_collapsed_into_one() -> Test {
+    let data = Data::new()?;
+    let separate = "[tls.manual_cert]\ncert_path = \"certs/a.pem\"\nkey_path = \"certs/b.pem\"\n";
+    data.write("settings.toml", separate)?;
+    data.write("certs/a.pem", "certificate")?;
+    data.write("certs/b.pem", "key")?;
+    let archive = data.create(json!({"include": ["tls"]}))?;
+    data.write("settings.toml", separate.replace("b.pem", "a.pem"))?;
+    let args = json!({"archive": archive, "include": ["tls"]});
+    assert_eq!(refused(data.call("preview", args))?, "incompatible");
+    let combined = data.create(json!({"include": ["tls"]}))?;
+    data.write("settings.toml", separate)?;
+    let args = json!({"archive": combined, "include": ["tls"]});
+    let preview = data.call("preview", args)??;
+    let args = json!({"archive": combined, "include": ["tls"], "confirm": text(&preview, "confirmation")?});
+    data.call("restore", args)??;
+    assert_eq!(data.read("certs/b.pem")?, "certificate");
     Ok(())
 }

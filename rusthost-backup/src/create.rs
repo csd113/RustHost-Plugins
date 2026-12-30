@@ -7,11 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rusthost_package::{
-    app::AppFolder,
-    container::{ContainerLimits, sums::sha256},
-    id::PackageId,
-};
+use rusthost_package::{app::AppFolder, container::ContainerLimits, id::PackageId};
 use rusthost_plugin::Call;
 
 use crate::{
@@ -20,9 +16,9 @@ use crate::{
     archive::{self, DEV_TLS, MANUAL_CERT, MANUAL_KEY, Writer},
     database::{self, now, stamp},
     failed,
-    instance::{Config, DEPLOYMENT, Deployment, FromPackage, Instance, SETTINGS},
+    instance::{Config, DEPLOYMENT, Deployment, FromPackage, Instance, Owner, SETTINGS},
     refuse,
-    storage::{self, Meter, modified, open_regular, plain, private_dir, private_file, walk},
+    storage::{self, Meter, modified, open_regular, plain, private_dir, walk},
     unavailable,
 };
 
@@ -40,7 +36,6 @@ const ATTEMPTS: u32 = 3;
 /// Entries of the archive.
 enum Source {
     Text(String),
-    /// Skipped if it is missing.
     File(PathBuf),
     /// Everything below a folder, except one name.
     Folder(PathBuf, Option<&'static str>),
@@ -54,6 +49,16 @@ struct Plan {
 }
 
 impl Plan {
+    fn optional(&mut self, name: impl Into<String>, path: PathBuf) -> Result<()> {
+        if plain(&path)
+            .map_err(failed("A file cannot be used"))?
+            .is_some()
+        {
+            self.add(name, Source::File(path));
+        }
+        Ok(())
+    }
+
     fn add(&mut self, name: impl Into<String>, source: Source) {
         self.sources.push((name.into(), source));
     }
@@ -85,7 +90,8 @@ fn require(path: &Path, missing: &str) -> Result<()> {
 }
 
 fn plan(at: &Instance, args: &Create) -> Result<Plan> {
-    let config = at.config()?;
+    let settings = storage::read_text(&at.data.join(SETTINGS), "The server settings")?;
+    let config = Config::parse(settings.as_deref().unwrap_or_default())?;
     let mut sensitive = args.include.clone();
     sensitive.sort_unstable();
     sensitive.dedup();
@@ -102,6 +108,7 @@ fn plan(at: &Instance, args: &Create) -> Result<Plan> {
         sources: Vec::new(),
     };
     if args.target == "site" {
+        config.check_site_tls(&at.data, config.site())?;
         let site = at.data.join(config.site());
         if !plain(&site)
             .map_err(failed("The site folder cannot be used"))?
@@ -147,9 +154,14 @@ fn plan(at: &Instance, args: &Create) -> Result<Plan> {
         let folder = at.data.join(format!("app-data/{}", app.id));
         plain(&folder).map_err(failed("The application's data cannot be used"))?;
         let prefix = format!("app-data/{}", app.id);
-        for file in ["owner.toml", SETTINGS] {
-            plan.add(format!("{prefix}/{file}"), Source::File(folder.join(file)));
+        let text = storage::read_text(&folder.join("owner.toml"), "The owner of the data")?
+            .ok_or_else(|| refuse("the application owner is missing"))?;
+        let owner = Owner::parse(&text)?;
+        if owner.id != app.id || owner.publisher != app.publisher {
+            return Err(refuse("the data does not belong to the application"));
         }
+        plan.add(format!("{prefix}/owner.toml"), Source::Text(text));
+        plan.optional(format!("{prefix}/{SETTINGS}"), folder.join(SETTINGS))?;
         if args.include.contains(&Sensitive::AppSecrets) {
             let secrets = folder.join("secrets.toml");
             require(&secrets, "the application has no secrets")?;
@@ -158,7 +170,9 @@ fn plan(at: &Instance, args: &Create) -> Result<Plan> {
     } else if args.include.contains(&Sensitive::AppSecrets) {
         return Err(refuse("a static site has no application secrets"));
     }
-    plan.add(SETTINGS, Source::File(at.data.join(SETTINGS)));
+    if let Some(text) = settings {
+        plan.add(SETTINGS, Source::Text(text));
+    }
     // The destination of archives belongs to this computer, not to the site.
     for plugin in at
         .plugins()?
@@ -167,7 +181,7 @@ fn plan(at: &Instance, args: &Create) -> Result<Plan> {
     {
         let name = format!("plugins/{}/{SETTINGS}", plugin.id);
         let path = at.data.join(&name);
-        plan.add(name, Source::File(path));
+        plan.optional(name, path)?;
     }
     add_identity(&mut plan, at, &config, &args.include)?;
     Ok(plan)
@@ -190,7 +204,7 @@ fn add_identity(
         } else {
             require(&own, "there is no TLS certificate to back up")?;
         }
-        plan.add(DEV_TLS, Source::File(own));
+        plan.optional(DEV_TLS, own)?;
     }
     if include.contains(&Sensitive::OnionIdentity) {
         let unit = Instance::onion_unit();
@@ -218,8 +232,7 @@ fn snapshot(call: &Call, folder: &Path, work: &Path) -> Result<bool> {
         private_dir(&uploads).map_err(failed("The copies of uploads"))?;
         database::snapshot(call, &live, &copy)?;
         let mut is_complete = true;
-        database::check(&copy, &mut |id, size| {
-            call.check_cancelled()?;
+        database::check(call, &copy, &mut |id, size| {
             is_complete = is_complete && keep_upload(call, folder, id, size, &uploads.join(id))?;
             Ok(())
         })?;
@@ -265,22 +278,19 @@ enum Found<'a> {
 }
 
 /// Visit every entry of the archive in order, and count what is not followed.
-fn files(plan: &Plan, visit: &mut dyn FnMut(&str, Found<'_>) -> Result<()>) -> Result<u64> {
+fn files(
+    call: &Call,
+    plan: &Plan,
+    visit: &mut dyn FnMut(&str, Found<'_>) -> Result<()>,
+) -> Result<u64> {
     let mut skipped = 0_u64;
     for (name, source) in &plan.sources {
         match source {
             Source::Text(text) => visit(name, Found::Text(text))?,
-            Source::File(path) => {
-                if plain(path)
-                    .map_err(failed("A file cannot be used"))?
-                    .is_some()
-                {
-                    visit(name, Found::File(path))?;
-                }
-            }
+            Source::File(path) => visit(name, Found::File(path))?,
             Source::Folder(path, except) => {
                 let left_out = except.map(|except| format!("{name}{except}/"));
-                let found = walk(path, name, &mut |name, path| {
+                let found = walk(call, path, name, &mut |name, path| {
                     if left_out
                         .as_ref()
                         .is_some_and(|folder| name.starts_with(folder))
@@ -294,6 +304,24 @@ fn files(plan: &Plan, visit: &mut dyn FnMut(&str, Found<'_>) -> Result<()>) -> R
         }
     }
     Ok(skipped)
+}
+
+fn measure(call: &Call, plan: &Plan) -> Result<u64> {
+    call.progress("Measuring the files", None);
+    let mut total = 0_u64;
+    files(call, plan, &mut |_, found| {
+        call.check_cancelled()?;
+        let size = match found {
+            Found::Text(text) => u64::try_from(text.len()).unwrap_or(u64::MAX),
+            Found::File(path) => fs::symlink_metadata(path)
+                .map_err(failed("A file cannot be measured"))?
+                .len(),
+        };
+        // Every entry has a header and is padded.
+        total = total.saturating_add(size).saturating_add(1024);
+        Ok(())
+    })?;
+    Ok(total)
 }
 
 pub fn create(call: &Call, args: &Create) -> Result<Created> {
@@ -327,29 +355,11 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     }
     plan.sources.sort_unstable_by(|a, b| a.0.cmp(&b.0));
 
-    call.progress("Measuring the files", None);
-    let mut total = 0_u64;
-    files(&plan, &mut |_, found| {
-        call.check_cancelled()?;
-        if let Found::File(path) = found {
-            let size = fs::symlink_metadata(path).map_or(0, |found| found.len());
-            // Every entry has a header and is padded.
-            total = total.saturating_add(size).saturating_add(1024);
-        }
-        Ok(())
-    })?;
+    let total = measure(call, &plan)?;
     storage::require_space(&destination, total)?;
 
-    // The name is the same after a crash, and differs between installations
-    // that share a destination.
-    let owner = sha256(at.data.as_os_str().as_encoded_bytes());
-    let partial = destination.join(format!(
-        ".rusthost-backup-{}.partial",
-        owner.get(..16).unwrap_or_default()
-    ));
-    storage::remove_file(&partial).map_err(failed("An unfinished archive"))?;
-    let out = private_file(&partial).map_err(failed("The archive could not be created"))?;
-    let partial = DropGuard::new(partial, |path| drop(storage::remove_file(&path)));
+    let (out, partial) =
+        archive::partial(&destination).map_err(failed("The archive could not be created"))?;
     let sums = File::options()
         .read(true)
         .write(true)
@@ -360,7 +370,8 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     let mut writer = Writer::new(out, sums, &plan.manifest, meter)?;
     let mut skipped = 0_u64;
     let identity = format!("{}/", Instance::onion_unit());
-    let links = files(&plan, &mut |name, found| {
+    let links = files(call, &plan, &mut |name, found| {
+        call.check_cancelled()?;
         if name.starts_with(&identity) {
             // The Arti plugin changes its state while it runs.
             at.require_stopped()?;
@@ -375,6 +386,11 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
         let Some((mut file, metadata, _)) =
             opened.filter(|(_, _, links)| *links == 1 || !name.starts_with("site/"))
         else {
+            if !name.starts_with("site/") {
+                return Err(unavailable(
+                    "a backup file changed while it was read; try again",
+                ));
+            }
             skipped = skipped.saturating_add(1);
             return Ok(());
         };
@@ -391,7 +407,11 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     // The code in the site may have been replaced in the meantime.
     at.check_settled()?;
     let _still_stopped = has_identity.then(|| at.require_stopped()).transpose()?;
-    if plan.manifest.kind != Kind::AppData && at.record()? != record(&plan) {
+    let settings = storage::read_text(&at.data.join(SETTINGS), "The server settings")?;
+    if settings.as_deref() != planned_text(&plan, SETTINGS)
+        || (plan.manifest.kind != Kind::AppData
+            && at.record()?.as_deref() != planned_text(&plan, DEPLOYMENT))
+    {
         return Err(unavailable("the site changed during the backup; try again"));
     }
     let name = format!("{}-{}", plan.label, stamp(&plan.manifest.created));
@@ -407,9 +427,9 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     })
 }
 
-fn record(plan: &Plan) -> Option<String> {
+fn planned_text<'a>(plan: &'a Plan, wanted: &str) -> Option<&'a str> {
     plan.sources.iter().find_map(|(name, source)| match source {
-        Source::Text(text) if name == DEPLOYMENT => Some(text.clone()),
+        Source::Text(text) if name == wanted => Some(text.as_str()),
         _ => None,
     })
 }

@@ -74,6 +74,8 @@ fn padding(size: u64) -> usize {
 }
 
 pub struct Writer<'a> {
+    manifest: &'a Manifest,
+    inventory: Inventory,
     out: BufWriter<File>,
     sums: BufWriter<File>,
     buffer: Vec<u8>,
@@ -83,8 +85,10 @@ pub struct Writer<'a> {
 
 impl<'a> Writer<'a> {
     /// `sums` is an empty file to read and write, for the list of digests.
-    pub fn new(out: File, sums: File, manifest: &Manifest, meter: Meter<'a>) -> Result<Self> {
+    pub fn new(out: File, sums: File, manifest: &'a Manifest, meter: Meter<'a>) -> Result<Self> {
         let mut writer = Self {
+            manifest,
+            inventory: Inventory::default(),
             out: BufWriter::with_capacity(BUFFER, out),
             sums: BufWriter::new(sums),
             buffer: vec![0; BUFFER],
@@ -127,6 +131,7 @@ impl<'a> Writer<'a> {
             self.meter.add(count)?;
         }
         let (_, digest, _) = out.finish();
+        self.inventory.note(name, &digest);
         pad(&mut self.out, size)?;
         writeln!(self.sums, "{digest}  {name}").map_err(unwritable)?;
         self.files = self.files.saturating_add(1);
@@ -135,6 +140,7 @@ impl<'a> Writer<'a> {
 
     /// Add the digests and make the file durable. Returns its size.
     pub fn finish(mut self) -> Result<(u64, u64)> {
+        self.inventory.check(self.manifest)?;
         let files = self.files;
         let mut sums = self
             .sums
@@ -284,8 +290,65 @@ impl Manifest {
     }
 }
 
+/// Only entries needed to prove the manifest's promises, independent of site size.
+#[derive(Default)]
+struct Inventory {
+    present: BTreeSet<&'static str>,
+    cert: Option<String>,
+    key: Option<String>,
+}
+
+impl Inventory {
+    fn note(&mut self, name: &str, digest: &str) {
+        let part = match name {
+            MANUAL_CERT => {
+                self.cert = Some(digest.to_owned());
+                return;
+            }
+            MANUAL_KEY => {
+                self.key = Some(digest.to_owned());
+                return;
+            }
+            DEPLOYMENT => DEPLOYMENT,
+            DEV_TLS => DEV_TLS,
+            _ if name.starts_with("site/") => "site",
+            _ if name.starts_with("plugins/rusthost-arti/state/") => "onion-identity",
+            _ if name.starts_with("app-data/") && name.ends_with("/owner.toml") => "owner",
+            _ if name.starts_with("app-data/") && name.ends_with("/secrets.toml") => "app-secrets",
+            _ => return,
+        };
+        self.present.insert(part);
+    }
+
+    fn check(&self, manifest: &Manifest) -> Result<()> {
+        if manifest.app.is_some() && !self.present.contains("owner") {
+            return Err(damaged("the application owner is missing"));
+        }
+        if manifest.kind == Kind::App
+            && !(self.present.contains(DEPLOYMENT) && self.present.contains("site"))
+        {
+            return Err(damaged("the application record or files are missing"));
+        }
+        if self.cert.is_some() != self.key.is_some() {
+            return Err(damaged("the manual certificate and key must be together"));
+        }
+        for extra in &manifest.sensitive {
+            let present = match extra {
+                Sensitive::AppSecrets => self.present.contains("app-secrets"),
+                Sensitive::OnionIdentity => self.present.contains("onion-identity"),
+                Sensitive::Tls => self.cert.is_some() || self.present.contains(DEV_TLS),
+            };
+            if !present {
+                return Err(damaged("declared secrets or identity files are missing"));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// What a complete and undamaged archive holds.
 pub struct Contents {
+    pub separate_tls: bool,
     pub manifest: Manifest,
     /// Identifies the archive: the digest of its list of digests.
     pub digest: String,
@@ -419,6 +482,7 @@ pub fn read(
     let digest = rusthost_package::container::sums::sha256(&bytes);
     writeln!(lines, "{digest}  {name}").map_err(unreadable)?;
     let mut contents = Contents {
+        separate_tls: false,
         manifest,
         digest: String::new(),
         files: 1,
@@ -427,7 +491,9 @@ pub fn read(
     };
     let mut buffer = vec![0; BUFFER];
     let mut previous = String::new();
+    let mut inventory = Inventory::default();
     loop {
+        call.check_cancelled()?;
         let Some((name, mut entry)) = next(&mut entries)? else {
             return Err(damaged("its end is missing"));
         };
@@ -456,10 +522,20 @@ pub fn read(
                 file.set_modified(time)
                     .map_err(failed("A file could not be written"))?;
             }
+            // Persist the host's read-only upload mode with the contents.
+            #[cfg(unix)]
+            if unit.starts_with("app-data/") && name.contains("/files/") {
+                use std::os::unix::fs::PermissionsExt as _;
+                file.set_permissions(fs::Permissions::from_mode(0o400))
+                    .map_err(failed("The restored upload cannot be protected"))?;
+            }
+            file.sync_all()
+                .map_err(failed("A restored file could not be synchronized"))?;
             digest
         } else {
             copy(&mut entry, io::sink(), &mut buffer, &mut meter)?
         };
+        inventory.note(&name, &digest);
         writeln!(lines, "{digest}  {name}").map_err(unreadable)?;
         contents.files = contents.files.saturating_add(1);
         contents.bytes = contents.bytes.saturating_add(entry.size());
@@ -469,6 +545,8 @@ pub fn read(
     if next(&mut entries)?.is_some() {
         return Err(damaged("it goes on after its end"));
     }
+    inventory.check(&contents.manifest)?;
+    contents.separate_tls = inventory.cert != inventory.key;
     Ok(contents)
 }
 
@@ -532,6 +610,16 @@ pub fn list(folder: &Path) -> Result<Archives> {
         })
         .collect();
     Ok(Archives { archives, omitted })
+}
+
+/// Hosts sharing a disk may have identical data paths. Reserve and clean up
+/// only this call's own file, never a partial belonging to another writer.
+pub fn partial(folder: &Path) -> io::Result<(File, tempfile::TempPath)> {
+    tempfile::Builder::new()
+        .prefix(".rusthost-backup-")
+        .suffix(".partial")
+        .tempfile_in(folder)
+        .map(tempfile::NamedTempFile::into_parts)
 }
 
 /// Give a finished archive a name that is free, and return it. The name leads

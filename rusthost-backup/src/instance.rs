@@ -16,7 +16,7 @@ use crate::{
     Result,
     api::Installed,
     failed, internal, refuse,
-    storage::{overlap, plain, private_dir, read_text, resolve, try_lock},
+    storage::{inside, overlap, plain, private_dir, read_text, resolve, try_lock},
     unavailable,
 };
 
@@ -59,7 +59,8 @@ impl Config {
         let config: Self = toml::from_str(text)
             .map_err(|_error| refuse("settings.toml of the server is damaged"))?;
         let mut parts = Path::new(config.site()).components();
-        let is_name = matches!(parts.next(), Some(Component::Normal(_))) && parts.next().is_none();
+        let is_name = matches!(parts.next(), Some(Component::Normal(name)) if name == config.site())
+            && parts.next().is_none();
         if !is_name
             || ["app-data", BACKUPS, "plugins", "runtime", SETTINGS]
                 .iter()
@@ -76,6 +77,23 @@ impl Config {
 
     pub fn site(&self) -> &str {
         self.site.directory.as_deref().unwrap_or("site")
+    }
+
+    /// A site is copied and replaced as a whole, even without the TLS option.
+    pub fn check_site_tls(&self, data: &Path, site: &str) -> Result<()> {
+        if let Some(manual) = &self.tls.manual_cert {
+            let unusable = failed("The site and certificate locations cannot be checked");
+            let site = resolve(&data.join(site)).map_err(&unusable)?;
+            for name in [&manual.cert_path, &manual.key_path] {
+                let path = resolve(&data.join(name)).map_err(&unusable)?;
+                if overlap(&site, &path) {
+                    return Err(refuse(
+                        "the site and manual TLS files overlap; move the certificate and key outside the site first",
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The operator's own certificate, if it is inside the data folder.
@@ -187,6 +205,15 @@ impl Instance {
             return Err(internal("the plugin's folder is not where it should be"));
         }
         let data = data.to_path_buf();
+        if inside(&data, concat!("plugins/", env!("CARGO_PKG_NAME"), "/state"))
+            .map_err(failed("The plugin state is not a private data path"))?
+            != state
+        {
+            return Err(internal(
+                "the plugin's state folder is not where it should be",
+            ));
+        }
+        inside(&data, "runtime/app").map_err(failed("The runtime folder cannot be used"))?;
         Ok(Self { data, state })
     }
 
@@ -206,7 +233,10 @@ impl Instance {
     }
 
     pub fn owner(&self, id: &PackageId) -> Result<Option<Owner>> {
-        owner(&self.data.join(format!("app-data/{id}")))
+        owner(
+            &inside(&self.data, &format!("app-data/{id}"))
+                .map_err(failed("The application folder cannot be used"))?,
+        )
     }
 
     /// Refuse while a change of the site, by `RustHost` or by a restore, is not
@@ -412,8 +442,14 @@ impl Instance {
 
 pub fn owner(folder: &Path) -> Result<Option<Owner>> {
     read_text(&folder.join("owner.toml"), "The owner of the data")?
-        .map(|text| toml::from_str(&text).map_err(|_error| refuse("owner.toml is damaged")))
+        .map(|text| Owner::parse(&text))
         .transpose()
+}
+
+impl Owner {
+    pub fn parse(text: &str) -> Result<Self> {
+        toml::from_str(text).map_err(|_error| refuse("owner.toml is damaged"))
+    }
 }
 
 #[cfg(unix)]

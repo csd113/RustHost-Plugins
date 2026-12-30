@@ -37,7 +37,7 @@ rusthost-engine plugin call rusthost-backup.verify --args '{"archive":"NAME.tar"
 | `list` | | Yes |
 | `inspect` shows the description only, unverified | `archive` | Yes |
 | `create` | `target`, `include` | Yes, except with `onion-identity` |
-| `verify` checks every SHA-256 digest | `archive` | Yes |
+| `verify` checks every SHA-256 digest and required entries | `archive` | Yes |
 | `preview` verifies and shows what a restore replaces | `archive`, `include` | Yes |
 | `restore` | `archive`, `include`, `confirm` | No |
 | `recover` ends an interrupted restore | | No |
@@ -56,7 +56,9 @@ rusthost-engine plugin call rusthost-backup.restore \
   --args '{"archive":"NAME.tar","confirm":"CODE"}' --data-dir data
 ```
 
-The plugin first checks that every part has a place of its own. With `tls`, a certificate inside the site folder, for example, is refused before anything is unpacked. Then it unpacks and checks everything next to the live data. An error, a cancellation or a full disk up to that point changes nothing. Then it exchanges the folders. If that fails, it puts the old ones back. If the process is killed during the exchange, the site answers 503 until you run `recover` with RustHost stopped, which restores the old state.
+The plugin first checks that every part has a place of its own inside the data folder. Restore and recovery refuse links anywhere in the exchange paths. The plugin unpacks and checks everything next to the live data. It synchronizes the staged files and, on Unix, their directories before exchanging the folders. An error, cancellation or full disk up to that point leaves the live data unchanged.
+
+If the exchange fails before activation, the plugin puts the old data back. If the process stops during the exchange, the site answers 503 until you run `recover` with RustHost stopped. If a message says the restored data is active, check `status` before taking further action. Run `recover` if a journal remains. Recovery keeps a completed restore and rolls back an incomplete one.
 
 Replaced data is never deleted. The answer names its folder, `backups/replaced-TIME` in the data folder, which is laid out like the data folder. The record of the application from before is in it as `runtime/app/deployment.toml`, written before the restored data counts. Delete the folder yourself when you no longer need it. Data of other applications is not touched.
 
@@ -80,6 +82,8 @@ To move to another computer, install RustHost and this plugin there. Run `status
 | IDs and versions of installed plugins | | Empty folders |
 
 A restore leaves the server and plugin settings, TLS and onion identity alone unless you list `settings`, `tls` or `onion-identity` in its own `include`. Settings of plugins that are not installed are skipped. If an archive has no application secrets, the current ones stay.
+
+Keep manual certificates and keys outside the site folder. The plugin refuses to back up or replace a site containing either file, even when you omit `tls`. To restore distinct certificate and key files, configure separate destination paths or restore the archived settings too. A data-only restore with `settings` requires the same site directory on both installations.
 
 A site file with several names on disk (hard links) counts as a link, because RustHost does not serve it. `create` reports how many were left out, and refuses an application that has any.
 
@@ -115,7 +119,7 @@ Copy or delete archives as ordinary files. The plugin never deletes one.
 
 ### Unfinished files
 
-An archive is written as `.rusthost-backup-ID.partial` in the backup folder and gets its name only when it is complete, so an interruption leaves no empty or partial `.tar`. The next `create` with the same destination removes the partial file. On a disk without hard links, a killed `create` can also leave an empty `.NAME.tar.claim`, which you can delete. `list` shows neither.
+Each job reserves a unique `.rusthost-backup-ID.partial` file in the backup folder and publishes a `.tar` only when complete. A killed job can leave its partial file and, on disks without hard links, an empty `.NAME.tar.claim`. Other jobs leave these alone because another machine may still be writing. Remove leftovers only after confirming that all writers using the folder have stopped. `list` shows neither.
 
 A killed job can also leave files in the plugin's state folder. The next `create` or `restore` removes its own, and `recover` removes all.
 
