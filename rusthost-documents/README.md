@@ -37,11 +37,13 @@ The fragment has no scripts, styles, images, forms, `id` attributes or event han
 **To show a preview**, answer a route with the output as a `file`, after checking that the visitor may see the document. RustHost sends stored HTML as `application/octet-stream`, so it never opens as a page of its own. A script of your page loads and inserts it:
 
 ```js
-const answer = await fetch(`/previews/${id}`);
-if (answer.ok) preview.innerHTML = await answer.text();
+const answer = await fetch(`/previews/${encodeURIComponent(id)}`, { redirect: "error" });
+if (answer.status === 200 && answer.headers.get("content-type")?.split(";")[0] === "application/octet-stream") {
+  preview.innerHTML = await answer.text();
+}
 ```
 
-Insert only output of this operation that way, never the Markdown or another file. As a second barrier, send a policy with the page that forbids inline scripts, for example `Content-Security-Policy: default-src 'self'`. Links have no `rel` or `target`.
+The route must serve only the `html` output of a successful Markdown job owned by this visitor. Resolve the preview ID on the server and verify the job, slot and `text/html` output type. A generic file ID or the HTTP content type alone cannot establish that the file is safe to insert. As a second barrier, send a policy with the page that forbids inline scripts, for example `Content-Security-Policy: default-src 'self'`. Links have no `rel` or `target`.
 
 ### Preview
 
@@ -52,7 +54,7 @@ Insert only output of this operation that way, never the Markdown or another fil
 Each page is drawn on white, as large as fits into the box. One job draws up to 50 pages. Without arguments it draws the first page into 1024 × 1024 pixels. A box side can have 16 to 4,096 pixels.
 
 ```json
-{ "pages": 12, "first_page": 1, "processed_pages": 3, "images": [{ "width": 226, "height": 320 }], "incomplete": false }
+{ "pages": 12, "first_page": 1, "processed_pages": 3, "images": [{ "width": 226, "height": 320 }, { "width": 226, "height": 320 }, { "width": 226, "height": 320 }], "incomplete": false }
 ```
 
 `pages` counts the pages of the whole PDF. `images` has one entry for each picture, in page order. `incomplete` says that the renderer reported something it could not draw, such as a font. A damaged PDF can still give an incorrect picture without this sign.
@@ -63,7 +65,7 @@ Each page is drawn on white, as large as fits into the box. One job draws up to 
 { "first_page": 1, "page_count": 20 }
 ```
 
-Without arguments it reads all pages up to `max_pages`. If that limit stopped it, `next_page` says where to go on. A form feed separates the pages. `empty_pages` lists the pages without text, which are often scans. `characters` counts what was found.
+Without arguments it reads all pages up to `max_pages`. If that limit stopped it, `next_page` says where to go on. A form feed separates the pages. `empty_pages` lists the pages without text, which are often scans. `characters` excludes the form feeds inserted between pages. A PDF can contain invisible or covered text, so give extracted text the same access restrictions as the original.
 
 The text comes in the order in which the PDF draws it. Columns, tables and footnotes can be mixed, lines are not joined into paragraphs, and right-to-left text can be reversed. A letter whose meaning the PDF does not record becomes `�`. Treat the text as untrusted input and escape it.
 
@@ -84,6 +86,8 @@ The text comes in the order in which the PDF draws it. Columns, tables and footn
   ]
 }
 ```
+
+Supply `blocks` and provide `text` for each heading, paragraph or code block, `items` for a list and `rows` for a table. Omit fields that belong to another kind of block. The worker checks these requirements after schema validation.
 
 Pages are `a4` or `letter`, upright and numbered. Tables have up to 12 columns of equal width. Text is plain: Markdown in it is not interpreted. The result has `pages`, `bytes` and `replaced_characters`.
 
@@ -121,7 +125,7 @@ With `required = false` the application has to work without previews when a call
 
 ## Install and configure
 
-Build the package as shown below and inspect it before you trust it. A plugin has the privileges of the account that runs RustHost.
+Build the package as shown below. Verify its source and SHA-256 before trusting an unsigned local build. RustHost saves limits and settings in `plugins/rusthost-documents/settings.toml` under its private data directory. Changes apply to subsequent jobs. A plugin has the privileges of the account that runs RustHost.
 
 ```sh
 rusthost-engine package inspect "$package" --data-dir data
@@ -130,11 +134,13 @@ rusthost-engine plugin settings rusthost-documents --data-dir data
 rusthost-engine plugin call rusthost-documents.preview --input source=report.pdf --out pictures --data-dir data
 ```
 
+Use `plugin disable rusthost-documents` to pause processing and `plugin enable rusthost-documents` to resume. `plugin remove rusthost-documents` retains settings and state. Managed installation and updates require a published catalogue entry and operator approval. No release targets are enabled yet.
+
 | Setting | Default | Meaning |
 | --- | ---: | --- |
 | `max_input_bytes` | 32 MiB | Largest PDF |
 | `max_output_bytes` | 64 MiB | What one job may write |
-| `max_memory_bytes` | 1 GiB | Memory one job may allocate |
+| `max_memory_bytes` | 1 GiB | Rust heap allocation limit per worker process |
 | `max_pages` | 200 | Pages one job reads or creates |
 | `max_markdown_bytes` | 128 KiB | Largest Markdown file |
 | `max_html_bytes` | 512 KiB | Largest Markdown preview |
@@ -154,7 +160,7 @@ rusthost-engine plugin call rusthost-documents.preview --input source=report.pdf
 ## Safety and privacy
 
 - Each job runs in its own process, which is the plugin started again. Cancelling or timing out kills it, whatever it is doing. A crash or too much memory ends only that job.
-- The process limits its own memory and stops when the plugin is gone. It is not a sandbox: it has the rights of the account that runs RustHost.
+- The worker caps allocations through the Rust global allocator before reading the request. This excludes thread stacks (including the 32 MiB processing stack) and other process overhead. The worker stops when the plugin is gone. It is not a sandbox: it has the rights of the account that runs RustHost.
 - Sources are opened for reading only. Results are new files, delivered all together or not at all.
 - Document text is not logged. There is no telemetry, and the plugin keeps no copies. Uploads and results stay where RustHost and the application keep them.
 - PDF scripts, forms, attachments and external references are not executed or loaded.

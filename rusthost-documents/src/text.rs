@@ -24,33 +24,33 @@ pub fn extract(task: &Task, args: Range) -> Result<Extracted> {
     let pdf = pdf::open(task.source(task.settings().input_bytes)?)?;
     let range = pdf::select(task, pdf.pages().len(), args)?;
     let cache = InterpreterCache::new();
-    let mut texts = Vec::new();
+    let mut output = String::new();
+    let mut characters = 0;
+    let budget = usize::try_from(task.max_output()).unwrap_or(usize::MAX);
     let mut empty_pages = Vec::new();
-    for (number, page) in pdf::chosen(&pdf, &range) {
-        step("extracting", texts.len(), range.processed)?;
+    for (index, (number, page)) in pdf::chosen(&pdf, &range).enumerate() {
+        step("extracting", index, range.processed)?;
         let text = page_text(page, &cache);
+        if index > 0 {
+            output.push('\u{c}');
+        }
+        if output.len().saturating_add(text.len()) > budget {
+            return Err(crate::limit(
+                "the extracted text exceeds the job output limit",
+            ));
+        }
         if text.is_empty() {
             empty_pages.push(number);
         }
-        texts.push(text);
+        characters += text.chars().count();
+        output.push_str(&text);
     }
+    task.write("text", "text.txt", "text/plain", output.as_bytes())?;
     Ok(Extracted {
         range,
-        characters: save(task, &texts)?,
+        characters,
         empty_pages,
     })
-}
-
-/// Write one text file with a form feed between pages, and count its letters.
-fn save(task: &Task, pages: &[String]) -> Result<usize> {
-    let characters = pages.iter().map(|page| page.chars().count()).sum();
-    task.write(
-        "text",
-        "text.txt",
-        "text/plain",
-        pages.join("\u{c}").as_bytes(),
-    )?;
-    Ok(characters)
 }
 
 fn page_text<'a>(page: &'a Page<'a>, cache: &InterpreterCache<'a>) -> String {
@@ -73,8 +73,8 @@ struct Reader {
     text: String,
     /// Where the last glyph ended.
     end: Option<Point>,
-    /// The start and length of the last filled run.
-    filled: Option<(Point, usize)>,
+    /// Only suppress the outline if it repeats the same text at the same place.
+    filled: Option<(Point, Vec<Option<BfString>>)>,
 }
 
 impl Reader {
@@ -103,15 +103,16 @@ impl Device<'_> for Reader {
     fn draw_glyph_run(&mut self, run: &GlyphRun<'_, '_>, props: DrawProps<'_>, mode: &DrawMode) {
         let glyphs = run.glyphs();
         let Some(first) = glyphs.first() else { return };
-        let place = (
-            props.transform * first.transform() * Point::ZERO,
-            glyphs.len(),
-        );
-        // Text that is filled and outlined arrives twice.
-        if matches!(mode, DrawMode::Stroke(_)) && self.filled.take() == Some(place) {
+        let place = props.transform * first.transform() * Point::ZERO;
+        let unicode = || glyphs.iter().map(|glyph| glyph.as_unicode());
+        if matches!(mode, DrawMode::Stroke(_))
+            && let Some((start, previous)) = self.filled.take()
+            && start == place
+            && unicode().eq(previous)
+        {
             return;
         }
-        self.filled = matches!(mode, DrawMode::Fill(_)).then_some(place);
+        self.filled = matches!(mode, DrawMode::Fill(_)).then(|| (place, unicode().collect()));
         for glyph in glyphs {
             // Glyphs are measured in thousandths of the font size.
             let transform = props.transform * glyph.transform();

@@ -7,7 +7,7 @@ use std::{
     fs::File,
     io::{self, BufRead, BufReader, Read, Write},
     panic,
-    path::PathBuf,
+    path::{Component, Path, PathBuf},
     process::{Child, ChildStdout, Command, ExitStatus, Stdio},
     sync::mpsc::{self, RecvTimeoutError, Sender},
     thread,
@@ -41,7 +41,7 @@ struct Request {
     args: Value,
     settings: Settings,
     source: Option<Source>,
-    out: PathBuf,
+    root: PathBuf,
     max_output: u64,
 }
 
@@ -65,39 +65,85 @@ struct Output {
     media: String,
 }
 
+fn directory(path: &Path) -> Result<()> {
+    if !path.is_absolute()
+        || path.components().any(|part| part == Component::ParentDir)
+        || !path.symlink_metadata().is_ok_and(|info| info.is_dir())
+    {
+        return Err(crate::invalid("expected a private job directory"));
+    }
+    Ok(())
+}
+
+fn source(call: &Call, operation: &str) -> Result<Option<Source>> {
+    let inputs = call.inputs("source");
+    if operation == CREATE {
+        return if inputs.is_empty() {
+            Ok(None)
+        } else {
+            Err(crate::invalid("PDF creation does not take a source file"))
+        };
+    }
+    let [input]: [rusthost_plugin::Input; 1] = inputs
+        .try_into()
+        .map_err(|_inputs| crate::invalid("expected exactly one source file"))?;
+    Ok(Some(Source {
+        path: input.path,
+        size: input.size,
+    }))
+}
+
 /// Run one job in a new process and pass on what it reports.
 pub fn run(call: &Call, operation: &str, args: Value) -> Result<Value> {
+    check(call)?;
+    if call.worker_threads() == 0 {
+        return Err(limit("one processing worker is required"));
+    }
     let settings: Settings = call.settings()?;
+    let root = call.job_dir()?;
+    directory(root)?;
+    directory(&root.join("out"))?;
     let request = Request {
         operation: operation.to_owned(),
         args,
         settings,
-        source: call.input("source").ok().map(|input| Source {
-            path: input.path,
-            size: input.size,
-        }),
-        out: call.job_dir()?.join("out"),
+        source: source(call, operation)?,
+        root: root.to_owned(),
         max_output: call.max_output_bytes().min(settings.output_bytes),
     };
     let mut line = serde_json::to_vec(&request).map_err(|e| internal("cannot start", &e))?;
     line.push(b'\n');
 
-    let mut worker = Worker::start()?;
-    // The worker ends itself once this pipe closes, so it never outlives us.
-    let mut input = worker.0.stdin.take();
-    if let Some(pipe) = &mut input {
-        pipe.write_all(&line)
-            .map_err(|e| internal("cannot start the document worker", &e))?;
-    }
+    check(call)?;
+    let mut worker = Worker::start(settings.memory_bytes)?;
+    let (Some(mut input), Some(output)) = (worker.0.stdin.take(), worker.0.stdout.take()) else {
+        return Err(internal(
+            "cannot start the document worker",
+            &"missing pipe",
+        ));
+    };
     let (sender, messages) = mpsc::channel();
-    if let Some(output) = worker.0.stdout.take() {
-        thread::spawn(move || forward(output, &sender));
-    }
+    // A large report can fill the pipe. Keep polling cancellation during the
+    // write, and keep stdin open until the worker closes stdout or is killed.
+    thread::Builder::new()
+        .spawn(move || {
+            if let Err(error) = input
+                .write_all(&line)
+                .and_then(|()| forward(output, &sender))
+            {
+                let _ = sender.send(Message::Failed(internal(
+                    "document worker pipe failed",
+                    &error,
+                )));
+            }
+        })
+        .map_err(|e| internal("cannot start the document worker pipe", &e))?;
     loop {
-        match messages.recv_timeout(POLL) {
+        let message = messages.recv_timeout(POLL);
+        check(call)?;
+        match message {
             Ok(Message::Progress(stage, fraction)) => call.progress(&stage, fraction),
             Ok(Message::Done(result, outputs)) => {
-                check(call)?;
                 for output in outputs {
                     call.output(&output.slot, &output.name, &output.media)?;
                 }
@@ -106,11 +152,9 @@ pub fn run(call: &Call, operation: &str, args: Value) -> Result<Value> {
             Ok(Message::Failed(error)) => return Err(error),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
-                check(call)?;
                 return Err(crashed(worker.0.wait()));
             }
         }
-        check(call)?;
     }
 }
 
@@ -124,14 +168,14 @@ fn check(call: &Call) -> Result<()> {
     call.check_cancelled()
 }
 
-fn forward(output: ChildStdout, sender: &Sender<Message>) {
+fn forward(output: ChildStdout, sender: &Sender<Message>) -> io::Result<()> {
     for line in BufReader::new(output).lines() {
-        let message = line.and_then(|line| Ok(serde_json::from_str(&line)?));
-        let Ok(message) = message else { return };
+        let message = serde_json::from_str(&line?)?;
         if sender.send(message).is_err() {
-            return;
+            break;
         }
     }
+    Ok(())
 }
 
 /// The allocator and the stack guard abort. A panic has an exit code.
@@ -140,7 +184,10 @@ fn crashed(status: io::Result<ExitStatus>) -> CallError {
         Ok(status) if status.code() == Some(101) => {
             crate::unsupported("the document could not be processed")
         }
-        Ok(_) => limit("the document needs more memory than max_memory_bytes allows"),
+        Ok(status) if status.code() == Some(1) || status.success() => {
+            internal("the document worker ended without a result", &status)
+        }
+        Ok(_) => limit("the worker aborted, possibly due to a memory or stack limit"),
         Err(error) => internal("the document worker was lost", &error),
     }
 }
@@ -148,10 +195,11 @@ fn crashed(status: io::Result<ExitStatus>) -> CallError {
 struct Worker(Child);
 
 impl Worker {
-    fn start() -> Result<Self> {
+    fn start(memory_bytes: u64) -> Result<Self> {
         let program = env::current_exe().map_err(|e| internal("cannot find the plugin", &e))?;
         Command::new(program)
             .arg(FLAG)
+            .arg(memory_bytes.to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -197,18 +245,23 @@ pub fn main() -> io::Result<()> {
     panic::set_hook(Box::new(|info| {
         eprintln!("Documents: a decoder failed at {:?}", info.location());
     }));
-    let mut line = String::new();
-    io::stdin().lock().read_line(&mut line)?;
-    let request: Request = serde_json::from_str(&line)?;
-    thread::spawn(|| {
-        // Nothing else is ever sent, so this returns when the plugin is gone.
-        let _end = io::stdin().lock().read(&mut [0]);
-        std::process::abort();
-    });
-    let memory = usize::try_from(request.settings.memory_bytes).unwrap_or(usize::MAX);
+    // Report content is part of the request. Cap allocations before parsing it.
+    let memory = env::args_os()
+        .nth(2)
+        .and_then(|value| value.to_str()?.parse::<usize>().ok())
+        .ok_or(io::ErrorKind::InvalidInput)?;
     if MEMORY.set_limit(memory).is_err() {
         return send(&Message::Failed(limit("max_memory_bytes is too small")));
     }
+    let mut line = String::new();
+    io::stdin().lock().read_line(&mut line)?;
+    let request: Request = serde_json::from_str(&line)?;
+    drop(line);
+    thread::Builder::new().spawn(|| {
+        // Nothing else is ever sent, so this returns when the plugin is gone.
+        let _end = io::stdin().lock().read(&mut [0]);
+        std::process::abort();
+    })?;
     let work = thread::Builder::new().stack_size(STACK).spawn(move || {
         let task = Task {
             request,
@@ -258,6 +311,10 @@ impl Task {
         self.request.settings
     }
 
+    pub const fn max_output(&self) -> u64 {
+        self.request.max_output
+    }
+
     /// The input file, which is only ever read.
     pub fn source(&self, most: u64) -> Result<Vec<u8>> {
         let Some(source) = &self.request.source else {
@@ -269,9 +326,34 @@ impl Task {
                 source.size
             )));
         }
+        let folder = self.request.root.join("in");
+        directory(&folder)?;
+        if source.path.parent() != Some(folder.as_path())
+            || source
+                .path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_none_or(|name| name.contains([':', '\\']))
+            || !source
+                .path
+                .symlink_metadata()
+                .is_ok_and(|info| info.is_file())
+        {
+            return Err(crate::invalid(
+                "expected a regular file in the job input directory",
+            ));
+        }
+        let file =
+            File::open(&source.path).map_err(|e| internal("cannot open the document", &e))?;
+        let info = file
+            .metadata()
+            .map_err(|e| internal("cannot inspect the document", &e))?;
+        if !info.is_file() || info.len() != source.size {
+            return Err(crate::invalid("the document does not match the job input"));
+        }
         let mut data = Vec::new();
-        File::open(&source.path)
-            .and_then(|file| file.take(most.saturating_add(1)).read_to_end(&mut data))
+        file.take(source.size.saturating_add(1))
+            .read_to_end(&mut data)
             .map_err(|e| internal("the document could not be read", &e))?;
         if u64::try_from(data.len()) != Ok(source.size) {
             return Err(crate::invalid("the document changed while it was read"));
@@ -294,9 +376,14 @@ impl Task {
             use std::os::unix::fs::OpenOptionsExt as _;
             options.mode(0o600);
         }
+        let out = self.request.root.join("out");
+        directory(&out)?;
         options
-            .open(self.request.out.join(name))
-            .and_then(|mut file| file.write_all(data))
+            .open(out.join(name))
+            .and_then(|mut file| {
+                file.write_all(data)?;
+                file.sync_all()
+            })
             .map_err(|e| internal("a result could not be written", &e))?;
         self.outputs.borrow_mut().push(Output {
             slot: slot.to_owned(),

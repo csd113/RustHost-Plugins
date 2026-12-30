@@ -27,8 +27,12 @@ pub fn render(task: &Task) -> Result<Rendered> {
         return Err(unsupported("the document is empty or contains binary data"));
     }
     progress("rendering", None)?;
-    let html = to_html(text, task.settings().html_bytes)
+    let budget = usize::try_from(task.max_output()).unwrap_or(usize::MAX);
+    let html = to_html(text, task.settings().html_bytes.min(budget))
         .ok_or_else(|| limit("the document is too complex or its preview is too large"))?;
+    if html.trim().is_empty() {
+        return Err(unsupported("the document has no visible content"));
+    }
     task.write("html", "preview.html", "text/html", html.as_bytes())?;
     Ok(Rendered { bytes: html.len() })
 }
@@ -56,6 +60,7 @@ fn web_address(link: &str) -> Option<String> {
     let url = Url::parse(link.trim()).ok()?;
     // An account name in front of the host only serves to mislead a reader.
     let plain = matches!(url.scheme(), "http" | "https")
+        && url.as_str().len() <= MAX_URL
         && url.has_host()
         && url.username().is_empty()
         && url.password().is_none();
@@ -127,5 +132,5 @@ fn to_html(text: &str, most: usize) -> Option<String> {
         most,
     };
     html::write_html_fmt(&mut output, events).ok()?;
-    (depth == 0 && !output.html.trim().is_empty()).then_some(output.html)
+    (depth == 0).then_some(output.html)
 }
