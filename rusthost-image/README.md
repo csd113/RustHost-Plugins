@@ -2,7 +2,7 @@
 
 Image inspects, transforms and converts one host-supplied file per job. A default conversion creates a **lossless WebP** and removes identifying metadata. JPEG and PNG are also available for stills. An animated GIF becomes an animated WebP.
 
-This is the `rusthost-image` 0.1.0 plugin for [issue 6](https://github.com/csd113/RustHost-Plugins/issues/6). The SDK, package reader and packer use [RustHost 4a75a998](https://github.com/csd113/RustHost/tree/4a75a9986646f03f6d1a6bff6891531e6662c7a3), plugin protocol 1. Native CI is configured for macOS and Linux on ARM64 and x86-64, and Windows on x86-64 MSVC. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
+This is the `rusthost-image` 0.1.0 plugin for [issue 6](https://github.com/csd113/RustHost-Plugins/issues/6). The SDK, package reader and packer use [RustHost 19e35bfa](https://github.com/csd113/RustHost/tree/19e35bfa4c03722e05f3eafe1b7f02128082e3d5), plugin protocol 1. Native CI is configured for macOS and Linux on ARM64 and x86-64, and Windows on x86-64 MSVC. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
 
 ## Install and run
 
@@ -44,7 +44,7 @@ rusthost-engine job list --data-dir data
 
 To stop an operator job, use `rusthost-engine job cancel NUMBER --data-dir data` with the number from that instance. Submit independent jobs for a batch. RustHost schedules and supervises them, and chooses the final filenames under `--out`. The original is always read-only to Image.
 
-Use `plugin disable rusthost-image` and `plugin enable rusthost-image` on the same instance. `plugin remove rusthost-image` keeps settings and state. A duplicate install at 0.1.0 returns `conflict`. Removing and installing the identical file again preserved both settings and a private state marker in the local test. A different unsigned package needs separate approval to reuse data. A real version increase remains to be tested with a future approved build. See the [engine's update and rollback rules](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/operations.md#plugins).
+Use `plugin disable rusthost-image` and `plugin enable rusthost-image` on the same instance. `plugin remove rusthost-image` keeps settings and state. A duplicate install at 0.1.0 returns `conflict`. Removing and installing the identical file again preserved both settings and a private state marker in the local test. A different unsigned package needs separate approval to reuse data. A real version increase remains to be tested with a future approved build. See the [engine's update and rollback rules](https://github.com/csd113/RustHost/blob/19e35bfa4c03722e05f3eafe1b7f02128082e3d5/docs/operations.md#plugins).
 
 ## File and operation contract
 
@@ -153,7 +153,7 @@ required = true
 reason = "Make a WebP download and a smaller preview of the chosen image"
 ```
 
-The following Rust guest helpers use [`rusthost:app@1.0.0`](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/wit/app.wit) and the `bindings` module convention in the [published test guest](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/tests/fixtures/test_app/src/lib.rs). They type-check with `wit-bindgen` 0.64.1 on `wasm32-wasip2`. The application must check the logged-in visitor's ownership **before** providing any job or file ID to these helpers.
+The following Rust guest helpers use [`rusthost:app@1.0.0`](https://github.com/csd113/RustHost/blob/19e35bfa4c03722e05f3eafe1b7f02128082e3d5/wit/app.wit) and the `bindings` module convention in the [published test guest](https://github.com/csd113/RustHost/blob/19e35bfa4c03722e05f3eafe1b7f02128082e3d5/tests/fixtures/test_app/src/lib.rs). They type-check with `wit-bindgen` 0.64.1 on `wasm32-wasip2`. The application must check the logged-in visitor's ownership **before** providing any job or file ID to these helpers.
 
 ```rust
 use bindings::rusthost::app::{

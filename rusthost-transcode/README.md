@@ -2,7 +2,7 @@
 
 Transcode inspects local media, converts video and standalone audio, and measures audio waveforms. It runs on demand as a separate native process. The executable contains the selected OxideAV software codecs. It needs no external converter, FFmpeg installation, network access, hardware encoder or Image plugin.
 
-**Version 0.1.0** uses plugin format and protocol 1. The SDK, package reader and packer share [RustHost revision 4a75a998](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/architecture/application-and-plugin-platform.md). Installation and media playback were exercised on Apple Silicon macOS. CI targets macOS and Linux on Arm64 and x86-64, plus Windows x64. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
+**Version 0.1.0** uses plugin format and protocol 1. The SDK, package reader and packer share [RustHost revision 19e35bfa](https://github.com/csd113/RustHost/blob/19e35bfa4c03722e05f3eafe1b7f02128082e3d5/docs/architecture/application-and-plugin-platform.md). Installation and media playback were exercised on Apple Silicon macOS. CI targets macOS and Linux on Arm64 and x86-64, plus Windows x64. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
 
 ## Managed installation and updates
 
@@ -43,7 +43,7 @@ Use an empty private `OUTPUT_DIR`. Use `plugin disable rusthost-transcode` to st
 
 ## Jobs for applications
 
-Use the [app WIT](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/wit/app.wit) and request only the operations the app needs. For example, a video upload and preview app can request an optional converter in `app.toml`.
+Use the [app WIT](https://github.com/csd113/RustHost/blob/19e35bfa4c03722e05f3eafe1b7f02128082e3d5/wit/app.wit) and request only the operations the app needs. For example, a video upload and preview app can request an optional converter in `app.toml`.
 
 ```toml
 [[capabilities]]

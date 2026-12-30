@@ -2,7 +2,7 @@
 
 Creates, lists, inspects, verifies and restores backups of the site in one RustHost data folder: a static website, or an installed `.rha` application with its SQLite database, uploads and settings.
 
-This is the `rusthost-backup` 0.1.0 plugin for [issue 2](https://github.com/csd113/RustHost-Plugins/issues/2). It uses the SDK from [RustHost 4a75a998](https://github.com/csd113/RustHost/tree/4a75a9986646f03f6d1a6bff6891531e6662c7a3) and plugin protocol 1. It is tested on macOS ARM64. Linux uses the same code but has not been run. The Windows parts have not been compiled yet. There is no release.
+This is the `rusthost-backup` 0.1.0 plugin for [issue 2](https://github.com/csd113/RustHost-Plugins/issues/2). It uses the SDK from [RustHost 19e35bfa](https://github.com/csd113/RustHost/tree/19e35bfa4c03722e05f3eafe1b7f02128082e3d5) and plugin protocol 1. It is tested on macOS ARM64. Linux uses the same code but has not been run. The Windows parts have not been compiled yet. There is no release.
 
 **Command line only.** Every operation is a `rusthost-engine plugin call`. The Backup & Restore menu in the console that issue 2 asks for does not exist yet, because RustHost has no place for it.
 
