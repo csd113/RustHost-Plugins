@@ -1,2 +1,2 @@
 [notes]
-"rusthost-transcode 0.1.0" = "Probe local media, convert supported video to WebM with VP9 and Opus, convert audio and measure waveforms. The embedded OxideAV codecs run on the CPU without an external FFmpeg installation. Input profiles and resource limits apply."
+"rusthost-transcode 0.1.0" = "Probe local media, extract video frames for Image, convert video and audio and measure waveforms. The default video output is VP9 and Opus in WebM. Embedded Rust codecs run on the CPU without an external FFmpeg installation. Input profiles and resource limits apply."

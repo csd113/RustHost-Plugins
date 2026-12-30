@@ -72,7 +72,10 @@ impl Pcm {
                 Err(Error::NeedMore | Error::Eof) => break,
                 Err(e) => return Err(decode_error(e)),
             };
-            if frame.samples == 0 || frame.samples > self.audio.sample_rate {
+            if frame.samples == 0
+                || frame.samples > self.audio.sample_rate
+                || (self.audio.codec == "he-aac" && frame.samples != 2048)
+            {
                 return Err(damaged());
             }
             let format = self.format()?;
@@ -128,13 +131,12 @@ impl Pcm {
     }
 
     fn format(&self) -> Result<SampleFormat> {
-        // The registry Vorbis decoder has a fixed planar float output and
-        // does not announce parameters. Other decoders report their shape.
+        // These fixed-layout decoders do not announce output parameters.
         let Some(params) = self.decoder.output_params() else {
-            return if self.audio.codec == "vorbis" {
-                Ok(SampleFormat::F32P)
-            } else {
-                Err(damaged())
+            return match self.audio.codec {
+                "vorbis" => Ok(SampleFormat::F32P),
+                "mp1" | "mp2" | "alac" => Ok(SampleFormat::S16),
+                _ => Err(damaged()),
             };
         };
         if params.channels != Some(self.audio.channels)
