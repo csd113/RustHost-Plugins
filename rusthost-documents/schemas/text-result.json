@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "pages": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Pages in the document."
+    },
+    "first_page": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "processed_pages": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "next_page": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Set if the job stopped at the page limit before the end of the request."
+    },
+    "characters": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "empty_pages": {
+      "type": "array",
+      "description": "Processed pages without any text.",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    }
+  },
+  "required": [
+    "pages",
+    "first_page",
+    "processed_pages",
+    "characters",
+    "empty_pages"
+  ]
+}

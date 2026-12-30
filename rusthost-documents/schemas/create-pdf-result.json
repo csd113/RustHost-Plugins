@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "pages": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "replaced_characters": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Characters the built-in fonts cannot show."
+    }
+  },
+  "required": [
+    "pages",
+    "bytes",
+    "replaced_characters"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "first_page": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000,
+      "description": "Counted from 1.",
+      "default": 1
+    },
+    "page_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000,
+      "description": "All remaining pages if omitted. The operator limits how many one job processes."
+    }
+  },
+  "required": []
+}

@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "bytes": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "bytes"
+  ]
+}
