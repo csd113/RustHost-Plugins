@@ -69,14 +69,14 @@ fn main() -> rusthost_plugin::Result<()> {
         .job("rusthost-backup.recover", |call: &Call, args| {
             restore::recover(call, &args)
         })
-        .run()
+        .run_backup()
 }
 
 fn status(call: &Call, _args: NoArgs) -> Result<Status> {
     let at = Instance::open(call)?;
     let deployment = at.deployment();
     Ok(Status {
-        running: at.is_running()?,
+        running: !at.host.stopped,
         recovery_needed: at.needs_recovery(),
         destination: at.destination(call)?.display().to_string(),
         site: match &deployment {

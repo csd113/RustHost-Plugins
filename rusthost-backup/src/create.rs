@@ -90,7 +90,7 @@ fn require(path: &Path, missing: &str) -> Result<()> {
 }
 
 fn plan(at: &Instance, args: &Create) -> Result<Plan> {
-    let settings = storage::read_text(&at.data.join(SETTINGS), "The server settings")?;
+    let settings = at.settings()?;
     let config = Config::parse(settings.as_deref().unwrap_or_default())?;
     let mut sensitive = args.include.clone();
     sensitive.sort_unstable();
@@ -108,9 +108,9 @@ fn plan(at: &Instance, args: &Create) -> Result<Plan> {
         sources: Vec::new(),
     };
     if args.target == "site" {
-        config.check_site_tls(&at.data, config.site())?;
-        let site = at.data.join(config.site());
-        if !plain(&site)
+        let site = &at.host.site_root;
+        config.check_site_tls(at.data, site)?;
+        if !plain(site)
             .map_err(failed("The site folder cannot be used"))?
             .is_some_and(|found| found.is_dir())
         {
@@ -120,7 +120,7 @@ fn plan(at: &Instance, args: &Create) -> Result<Plan> {
             let app = Deployment::parse(&record)?.app.ok_or_else(|| {
                 unavailable("the application in the site folder waits for approval")
             })?;
-            check_app(&site, &app.id, app.package.as_ref())?;
+            check_app(site, &app.id, app.package.as_ref())?;
             plan.manifest.kind = Kind::App;
             plan.label = app.id.to_string();
             plan.manifest.app = Some(App {
@@ -131,7 +131,7 @@ fn plan(at: &Instance, args: &Create) -> Result<Plan> {
             });
             plan.add(DEPLOYMENT, Source::Text(record));
         }
-        plan.add("site/", Source::Folder(site, None));
+        plan.add("site/", Source::Folder(site.clone(), None));
     } else {
         let id: PackageId = args
             .target
@@ -326,11 +326,12 @@ fn measure(call: &Call, plan: &Plan) -> Result<u64> {
 
 pub fn create(call: &Call, args: &Create) -> Result<Created> {
     let at = Instance::open(call)?;
-    let _lock = storage::lock(&at.state)?;
+    if args.include.contains(&Sensitive::OnionIdentity) {
+        at.require_stopped()?;
+    }
+    let _lock = storage::lock(at.state)?;
     at.check_settled()?;
     let destination = at.destination(call)?;
-    let has_identity = args.include.contains(&Sensitive::OnionIdentity);
-    let _stopped = has_identity.then(|| at.require_stopped()).transpose()?;
     let mut plan = plan(&at, args)?;
 
     let work = at.state.join("work");
@@ -369,13 +370,8 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     let meter = Meter::new(call, "Writing the archive", total);
     let mut writer = Writer::new(out, sums, &plan.manifest, meter)?;
     let mut skipped = 0_u64;
-    let identity = format!("{}/", Instance::onion_unit());
     let links = files(call, &plan, &mut |name, found| {
         call.check_cancelled()?;
-        if name.starts_with(&identity) {
-            // The Arti plugin changes its state while it runs.
-            at.require_stopped()?;
-        }
         let path = match found {
             Found::Text(text) => return writer.text(name, text),
             Found::File(path) => path,
@@ -406,8 +402,7 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     call.check_cancelled()?;
     // The code in the site may have been replaced in the meantime.
     at.check_settled()?;
-    let _still_stopped = has_identity.then(|| at.require_stopped()).transpose()?;
-    let settings = storage::read_text(&at.data.join(SETTINGS), "The server settings")?;
+    let settings = at.settings()?;
     if settings.as_deref() != planned_text(&plan, SETTINGS)
         || (plan.manifest.kind != Kind::AppData
             && at.record()?.as_deref() != planned_text(&plan, DEPLOYMENT))

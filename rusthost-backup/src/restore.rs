@@ -28,7 +28,6 @@ use crate::{
     internal, refuse,
     storage::{self, free_name, has_content, plain, private_dir, private_file, read_text},
     swap::{self, Journal, Swap},
-    unavailable,
 };
 
 /// Below the plugin's state.
@@ -136,23 +135,13 @@ impl Plan {
                     }
                     unit.clone()
                 }
-                DEV_TLS | SETTINGS => unit.clone(),
+                SETTINGS => at.relative(&at.host.settings_path)?,
+                DEV_TLS => unit.clone(),
                 _ => continue,
             };
             moves.push((unit.clone(), live));
         }
-        swap::check_places(&at.data, moves.iter().map(|(_, live)| live.as_str()))?;
-        let mut replaces = Vec::new();
-        for (_, live) in &moves {
-            if has_content(&at.data.join(live))
-                .map_err(failed("The current data cannot be replaced"))?
-            {
-                replaces.push(live.clone());
-            }
-        }
-        if manifest.kind != Kind::AppData && at.record()?.is_some() {
-            replaces.push(DEPLOYMENT.to_owned());
-        }
+        let replaces = Self::replacements(at, &moves, manifest.kind)?;
         Ok(Self {
             moves,
             replaces,
@@ -165,6 +154,27 @@ impl Plan {
                     .collect()
             }),
         })
+    }
+
+    fn replacements(at: &Instance, moves: &[(String, String)], kind: Kind) -> Result<Vec<String>> {
+        swap::check_places(
+            at,
+            moves
+                .iter()
+                .map(|(unit, live)| (unit.as_str(), live.as_str())),
+        )?;
+        let mut replaces = Vec::new();
+        for (_, live) in moves {
+            if has_content(&at.data.join(live))
+                .map_err(failed("The current data cannot be replaced"))?
+            {
+                replaces.push(live.clone());
+            }
+        }
+        if kind != Kind::AppData && at.record()?.is_some() {
+            replaces.push(DEPLOYMENT.to_owned());
+        }
+        Ok(replaces)
     }
 }
 
@@ -185,13 +195,13 @@ fn config(at: &Instance, kind: Kind, restored: Option<&str>, include: &[Extra]) 
                 "a data-only restore cannot change the site directory; leave out settings",
             ));
         }
-        current.check_site_tls(&at.data, incoming.site())?;
+        current.check_site_tls(at.data, &at.data.join(incoming.site()))?;
         incoming
     } else {
         current
     };
     if kind != Kind::AppData || restored.is_some() || include.contains(&Extra::Tls) {
-        config.check_site_tls(&at.data, config.site())?;
+        config.check_site_tls(at.data, &at.data.join(config.site()))?;
     }
     Ok(config)
 }
@@ -265,7 +275,7 @@ pub fn preview(call: &Call, args: &Restore) -> Result<Preview> {
         replaces: found.plan.replaces,
         app_secrets: found.plan.secrets,
         missing_plugins: found.plan.missing_plugins,
-        running: at.is_running()?,
+        running: !at.host.stopped,
         confirmation: found.confirmation,
     })
 }
@@ -374,11 +384,11 @@ fn check_staged(call: &Call, staged: &Path, manifest: &Manifest) -> Result<Optio
 
 pub fn restore(call: &Call, args: &Restore) -> Result<Restored> {
     let at = Instance::open(call)?;
-    let _lock = storage::lock(&at.state)?;
+    at.require_stopped()?;
+    let _lock = storage::lock(at.state)?;
     let path = at.archive(call, &args.archive)?;
     // Replaced data goes there, also with another destination.
     at.own_backups()?;
-    let _stopped = at.require_stopped()?;
     at.check_settled()?;
     let unconfirmed = |plan: &Plan| {
         refuse(format!(
@@ -454,10 +464,7 @@ pub fn restore(call: &Call, args: &Restore) -> Result<Restored> {
     let journal = journal(&at, &found.plan, &staged, &aside)?;
     #[cfg(unix)]
     storage::sync_staged(call, &staged)?;
-    // Unpacking can take hours. This also notices that the caller has ended,
-    // and with it the lock that it may have held.
     call.check_cancelled()?;
-    let _still_stopped = at.require_stopped()?;
     at.check_settled()?;
     // Data alone does not change which application is installed.
     let record = match found.contents.manifest.kind {
@@ -498,32 +505,25 @@ fn journal(at: &Instance, plan: &Plan, staged: &Path, aside: &str) -> Result<Jou
 /// From the first change to the last. Not interrupted by a cancellation.
 fn exchange(at: &Instance, journal: &Journal, record: Option<&str>) -> Result<()> {
     let path = at.journal();
-    let swapped = journal
-        .begin(&at.data, &path)
-        .and_then(|()| journal.exchange(&at.data, record));
-    // Neither the rest nor the way back may happen under a running server. It
-    // keeps the site closed until then.
-    let _stopped = at.require_stopped().map_err(|error| {
-        unavailable(format!(
-            "the restore is not complete and the site stays closed; stop RustHost and run \
-             rusthost-backup.recover ({})",
-            error.message
-        ))
-    })?;
-    let activated = swapped.and_then(|()| swap::publish(&at.data, record));
-    let Err(error) = activated else {
+    let published = journal
+        .begin(at, &path)
+        .and_then(|()| journal.exchange(at.data, record))
+        .and_then(|()| swap::publish(at.data, record));
+    let Err(error) = published else {
         return swap::finish(&path).map_err(failed(
-            "The restored data is active, but journal cleanup failed; check status before retrying",
+            "The restore was published, but journal cleanup failed; check status before retrying",
         ));
     };
     // The deployment rename can succeed even when its subsequent sync fails.
-    if journal.is_complete(&at.data).is_ok_and(|complete| complete) {
+    if journal.is_complete(at.data).is_ok_and(|complete| complete) {
         return Err(failed(
-            "The restored data is active but may not be durable; run rusthost-backup.recover",
+            "The restore was published but may not be durable; run rusthost-backup.recover",
         )(error));
     }
-    match swap::recover(&at.data, &path) {
-        Ok(Some(false)) => Err(failed("The restored data is active but may not be durable")(error)),
+    match swap::recover(at, &path) {
+        Ok(Some(false)) => Err(failed("The restore was published but may not be durable")(
+            error,
+        )),
         Ok(_) => Err(failed("Nothing was changed, because the restore failed")(
             error,
         )),
@@ -536,16 +536,13 @@ fn exchange(at: &Instance, journal: &Journal, record: Option<&str>) -> Result<()
 
 pub fn recover(call: &Call, _args: &NoArgs) -> Result<Recovered> {
     let at = Instance::open(call)?;
-    let _lock = storage::lock(&at.state)?;
-    let _stopped = if at.needs_recovery() {
-        let stopped = at.require_stopped()?;
+    at.require_stopped()?;
+    let _lock = storage::lock(at.state)?;
+    if at.needs_recovery() {
         at.check_unchanged()?;
         call.check_cancelled()?;
-        stopped
-    } else {
-        None
-    };
-    let outcome = match swap::recover(&at.data, &at.journal())
+    }
+    let outcome = match swap::recover(&at, &at.journal())
         .map_err(failed("The interrupted restore could not be undone"))?
     {
         None => Recovery::NothingToDo,

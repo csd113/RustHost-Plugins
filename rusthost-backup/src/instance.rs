@@ -1,29 +1,25 @@
-//! What the plugin has to know about the data folder around it. The protocol
-//! has no service for this yet, so everything is read from `RustHost`'s files.
+//! Paths and instance mode come from the coordinated operator session.
 
 use std::{
     collections::BTreeMap,
-    fs::{self, File},
-    io,
+    fs, io,
     path::{Component, Path, PathBuf},
 };
 
 use rusthost_package::{Version, id::PackageId, signature::PublisherKey};
-use rusthost_plugin::Call;
+use rusthost_plugin::{Call, protocol::BackupContext};
 use serde::Deserialize;
 
 use crate::{
     Result,
     api::Installed,
     failed, internal, refuse,
-    storage::{inside, overlap, plain, private_dir, read_text, resolve, try_lock},
+    storage::{inside, overlap, plain, private_dir, read_text, resolve},
     unavailable,
 };
 
 pub const DEPLOYMENT: &str = "runtime/app/deployment.toml";
 pub const SETTINGS: &str = "settings.toml";
-/// `RustHost` holds it for as long as it uses the data folder.
-const INSTANCE_LOCK: &str = "runtime/instance.lock";
 /// Survives the removal of the plugin together with its state.
 pub const BACKUPS: &str = "backups";
 const ARTI: &str = "rusthost-arti";
@@ -80,10 +76,10 @@ impl Config {
     }
 
     /// A site is copied and replaced as a whole, even without the TLS option.
-    pub fn check_site_tls(&self, data: &Path, site: &str) -> Result<()> {
+    pub fn check_site_tls(&self, data: &Path, site: &Path) -> Result<()> {
         if let Some(manual) = &self.tls.manual_cert {
             let unusable = failed("The site and certificate locations cannot be checked");
-            let site = resolve(&data.join(site)).map_err(&unusable)?;
+            let site = resolve(site).map_err(&unusable)?;
             for name in [&manual.cert_path, &manual.key_path] {
                 let path = resolve(&data.join(name)).map_err(&unusable)?;
                 if overlap(&site, &path) {
@@ -180,32 +176,27 @@ struct Install {
 }
 
 #[derive(Deserialize)]
-struct Control {
-    address: String,
-}
-
-#[derive(Deserialize)]
 struct Settings {
     destination: String,
 }
 
-pub struct Instance {
-    pub data: PathBuf,
-    pub state: PathBuf,
+pub struct Instance<'a> {
+    pub host: &'a BackupContext,
+    pub data: &'a Path,
+    pub state: &'a Path,
 }
 
-impl Instance {
-    pub fn open(call: &Call) -> Result<Self> {
-        let state = call.state_dir().to_owned();
-        let folders: Vec<_> = state.ancestors().skip(1).take(3).collect();
-        let [own, plugins, data] = folders.as_slice() else {
-            return Err(internal("the plugin's folder is not where it should be"));
-        };
-        if !own.ends_with(env!("CARGO_PKG_NAME")) || !plugins.ends_with("plugins") {
-            return Err(internal("the plugin's folder is not where it should be"));
+impl<'a> Instance<'a> {
+    pub fn open(call: &'a Call) -> Result<Self> {
+        let host = call.backup()?;
+        let data = host.data_dir.as_path();
+        let state = call.state_dir();
+        for path in [data, &host.site_root, &host.settings_path] {
+            if !path.is_absolute() || path.components().any(|part| part == Component::ParentDir) {
+                return Err(refuse("RustHost did not supply resolved Backup paths"));
+            }
         }
-        let data = data.to_path_buf();
-        if inside(&data, concat!("plugins/", env!("CARGO_PKG_NAME"), "/state"))
+        if inside(data, concat!("plugins/", env!("CARGO_PKG_NAME"), "/state"))
             .map_err(failed("The plugin state is not a private data path"))?
             != state
         {
@@ -213,13 +204,44 @@ impl Instance {
                 "the plugin's state folder is not where it should be",
             ));
         }
-        inside(&data, "runtime/app").map_err(failed("The runtime folder cannot be used"))?;
-        Ok(Self { data, state })
+        inside(data, "runtime/app").map_err(failed("The runtime folder cannot be used"))?;
+        let unusable = failed("The site folder cannot be checked");
+        let site = resolve(&host.site_root).map_err(&unusable)?;
+        for private in ["runtime", "plugins", "app-data", BACKUPS] {
+            if overlap(&site, &resolve(&data.join(private)).map_err(&unusable)?) {
+                return Err(refuse("the site and private data folders overlap"));
+            }
+        }
+        if overlap(&site, &resolve(&host.settings_path).map_err(&unusable)?) {
+            return Err(refuse("the site and server settings overlap"));
+        }
+        Ok(Self { host, data, state })
     }
 
+    pub fn settings(&self) -> Result<Option<String>> {
+        read_text(&self.host.settings_path, "The server settings")
+    }
+
+    /// Exchange paths in the journal are portable, relative and free of links.
+    pub fn relative(&self, path: &Path) -> Result<String> {
+        let outside = || refuse("cannot replace a path outside the data folder");
+        let relative = path.strip_prefix(self.data).map_err(|_prefix| outside())?;
+        let name = relative
+            .to_str()
+            .ok_or_else(outside)?
+            .replace(std::path::MAIN_SEPARATOR, "/");
+        if inside(self.data, &name).map_err(failed("The current data cannot be replaced"))? != path
+        {
+            return Err(outside());
+        }
+        Ok(name)
+    }
+
+    /// Unless restoring new settings, the engine's selected site takes precedence.
     pub fn config(&self) -> Result<Config> {
-        let text = read_text(&self.data.join(SETTINGS), "The server settings")?;
-        Config::parse(&text.unwrap_or_default())
+        let mut config = Config::parse(&self.settings()?.unwrap_or_default())?;
+        config.site.directory = Some(self.relative(&self.host.site_root)?);
+        Ok(config)
     }
 
     /// `None` for a static site.
@@ -234,7 +256,7 @@ impl Instance {
 
     pub fn owner(&self, id: &PackageId) -> Result<Option<Owner>> {
         owner(
-            &inside(&self.data, &format!("app-data/{id}"))
+            &inside(self.data, &format!("app-data/{id}"))
                 .map_err(failed("The application folder cannot be used"))?,
         )
     }
@@ -275,39 +297,11 @@ impl Instance {
         self.journal().exists()
     }
 
-    /// Whether a server uses the data folder. Its control endpoint answers as
-    /// long as it runs, and a file of a crashed one leads nowhere.
-    pub fn is_running(&self) -> Result<bool> {
-        let path = self.data.join("runtime/control/access.json");
-        let Some(text) = read_text(&path, "The control address")? else {
-            return Ok(false);
-        };
-        let control: Control = serde_json::from_str(&text)
-            .map_err(|_error| internal("the control address of RustHost is damaged"))?;
-        Ok(match connect(&control.address) {
-            Ok(()) => true,
-            // Anything else may come from a server that is busy.
-            Err(error) => !matches!(
-                error.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-            ),
-        })
-    }
-
-    /// Refuse while a server may use the data folder. Keep the result: it is
-    /// the lock of `RustHost`, so no server can start in the meantime. `None`
-    /// is the usual case, in which the command line that called holds it.
-    pub fn require_stopped(&self) -> Result<Option<File>> {
-        let unknown = failed("Whether RustHost is stopped is unknown");
-        let path = self.data.join(INSTANCE_LOCK);
-        if let Some(runtime) = path.parent() {
-            private_dir(runtime).map_err(&unknown)?;
-        }
-        let lock = try_lock(&path).map_err(&unknown)?;
-        if self.is_running()? {
+    pub fn require_stopped(&self) -> Result<()> {
+        if !self.host.stopped {
             return Err(unavailable("stop RustHost first, then run this again"));
         }
-        Ok(lock)
+        Ok(())
     }
 
     pub fn plugins(&self) -> Result<Vec<Installed>> {
@@ -379,42 +373,50 @@ impl Instance {
                 "the destination must be separate from the data folder of RustHost",
             ));
         }
-        self.check_private(&resolved, &self.config()?)?;
+        self.check_destination(&resolved)?;
+        #[cfg(unix)]
+        Self::check_private(&resolved)?;
         Ok(resolved)
     }
 
     /// The backup folder in the data folder, which also gets replaced data.
     pub fn own_backups(&self) -> Result<PathBuf> {
-        // Refuses a site with the name of this folder before creating it.
-        let config = self.config()?;
         let own = self.data.join(BACKUPS);
+        self.check_destination(&own)?;
         private_dir(&own).map_err(failed("The backup folder could not be created"))?;
         // A link could lead into the site.
         plain(&own).map_err(failed("The backup folder cannot be used"))?;
-        self.check_private(&own, &config)?;
+        #[cfg(unix)]
+        Self::check_private(&own)?;
         Ok(own)
     }
 
-    fn check_private(&self, folder: &Path, config: &Config) -> Result<()> {
+    fn check_destination(&self, folder: &Path) -> Result<()> {
+        let config = Config::parse(&self.settings()?.unwrap_or_default())?;
         let unusable = failed("The backup folder cannot be used");
-        let site = resolve(&self.data.join(config.site())).map_err(&unusable)?;
-        if overlap(&resolve(folder).map_err(&unusable)?, &site) {
+        let folder = resolve(folder).map_err(&unusable)?;
+        let configured = resolve(&self.data.join(config.site())).map_err(&unusable)?;
+        let selected = resolve(&self.host.site_root).map_err(&unusable)?;
+        if overlap(&folder, &selected) || overlap(&folder, &configured) {
             return Err(refuse(
                 "the backup folder and the site folder overlap, so archives could be public; \
                  change the destination, or [site] directory in settings.toml",
             ));
         }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            let found = fs::metadata(folder).map_err(&unusable)?;
-            if found.permissions().mode() & 0o077 != 0 {
-                return Err(refuse(format!(
-                    "other accounts can open the backup folder; make it private with \
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    fn check_private(folder: &Path) -> Result<()> {
+        use std::os::unix::fs::PermissionsExt as _;
+        let unusable = failed("The backup folder cannot be used");
+        let found = fs::metadata(folder).map_err(&unusable)?;
+        if found.permissions().mode() & 0o077 != 0 {
+            return Err(refuse(format!(
+                "other accounts can open the backup folder; make it private with \
                      `chmod 700 '{}'`, or choose one on a disk that has permissions",
-                    folder.display()
-                )));
-            }
+                folder.display()
+            )));
         }
         Ok(())
     }
@@ -450,18 +452,4 @@ impl Owner {
     pub fn parse(text: &str) -> Result<Self> {
         toml::from_str(text).map_err(|_error| refuse("owner.toml is damaged"))
     }
-}
-
-#[cfg(unix)]
-fn connect(address: &str) -> io::Result<()> {
-    std::os::unix::net::UnixStream::connect(address).map(drop)
-}
-
-#[cfg(windows)]
-fn connect(address: &str) -> io::Result<()> {
-    fs::File::options()
-        .read(true)
-        .write(true)
-        .open(address)
-        .map(drop)
 }

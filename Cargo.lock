@@ -3345,7 +3345,7 @@ dependencies = [
 [[package]]
 name = "rusthost-package"
 version = "0.1.0"
-source = "git+https://github.com/csd113/RustHost?rev=19e35bfa4c03722e05f3eafe1b7f02128082e3d5#19e35bfa4c03722e05f3eafe1b7f02128082e3d5"
+source = "git+https://github.com/csd113/RustHost?rev=f1a31624b0aa224164b335ba6750328ce1f8a3c6#f1a31624b0aa224164b335ba6750328ce1f8a3c6"
 dependencies = [
  "flate2",
  "minisign",
@@ -3364,7 +3364,7 @@ dependencies = [
 [[package]]
 name = "rusthost-plugin"
 version = "0.1.0"
-source = "git+https://github.com/csd113/RustHost?rev=19e35bfa4c03722e05f3eafe1b7f02128082e3d5#19e35bfa4c03722e05f3eafe1b7f02128082e3d5"
+source = "git+https://github.com/csd113/RustHost?rev=f1a31624b0aa224164b335ba6750328ce1f8a3c6#f1a31624b0aa224164b335ba6750328ce1f8a3c6"
 dependencies = [
  "rusthost-package",
  "semver",

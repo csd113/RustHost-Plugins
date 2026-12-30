@@ -2,9 +2,9 @@
 
 Creates, lists, inspects, verifies and restores backups of the site in one RustHost data folder: a static website, or an installed `.rha` application with its SQLite database, uploads and settings.
 
-This is the `rusthost-backup` 0.1.0 plugin for [issue 2](https://github.com/csd113/RustHost-Plugins/issues/2). It uses the SDK from [RustHost 19e35bfa](https://github.com/csd113/RustHost/tree/19e35bfa4c03722e05f3eafe1b7f02128082e3d5) and plugin protocol 1. It is tested on macOS ARM64. Linux uses the same code but has not been run. The Windows parts have not been compiled yet. There is no release.
+This is the `rusthost-backup` 0.1.0 plugin for [issue 2](https://github.com/csd113/RustHost-Plugins/issues/2). It uses the [operator Backup extension in SDK f1a31624](https://github.com/csd113/RustHost/blob/f1a31624b0aa224164b335ba6750328ce1f8a3c6/crates/rusthost-plugin/README.md#operator-backup) to plugin protocol 1. It requires a matching engine with coordinated Backup calls. A package probe can succeed without this context, but every operation refuses to run without it. It is tested on macOS ARM64. Linux uses the same code but has not been run. The Windows parts have not been compiled yet. There is no release.
 
-**Command line only.** Every operation is a `rusthost-engine plugin call`. The Backup & Restore menu in the console that issue 2 asks for does not exist yet, because RustHost has no place for it.
+**Command line only.** Every operation is a `rusthost-engine plugin call`. There is no Backup & Restore menu yet.
 
 Only an operator can call the plugin. Applications, visitors and other plugins cannot. It makes no network connections, sends no telemetry and never runs on its own.
 
@@ -22,7 +22,7 @@ rusthost-engine plugin install ./dist/rusthost-backup-0.1.0-aarch64-apple-darwin
 
 ## Use
 
-Jobs show progress. Stop one with Ctrl-C or `rusthost-engine job cancel NUMBER`.
+Enable the installed plugin before calling it. Jobs show progress. Stop one with Ctrl-C or `rusthost-engine job cancel NUMBER`.
 
 ```sh
 rusthost-engine plugin call rusthost-backup.status --data-dir data
@@ -58,15 +58,15 @@ rusthost-engine plugin call rusthost-backup.restore \
 
 The plugin first checks that every part has a place of its own inside the data folder. Restore and recovery refuse links anywhere in the exchange paths. The plugin unpacks and checks everything next to the live data. It synchronizes the staged files and, on Unix, their directories before exchanging the folders. An error, cancellation or full disk up to that point leaves the live data unchanged.
 
-If the exchange fails before activation, the plugin puts the old data back. If the process stops during the exchange, the site answers 503 until you run `recover` with RustHost stopped. If a message says the restored data is active, check `status` before taking further action. Run `recover` if a journal remains. Recovery keeps a completed restore and rolls back an incomplete one.
+The plugin writes its recovery journal before marking the deployment as restoring. Publishing the final deployment commits the exchange. If an earlier step fails, the plugin tries to put the old data back. If a journal remains or the result is uncertain, keep RustHost stopped and run `recover`. It rechecks the exchange paths and reports `rolled-back`, `completed`, or `nothing-to-do`. A cleanup or durability error after publication does not mean the old data was restored. Only RustHost can confirm application activation after restart.
 
 Replaced data is never deleted. The answer names its folder, `backups/replaced-TIME` in the data folder, which is laid out like the data folder. The record of the application from before is in it as `runtime/app/deployment.toml`, written before the restored data counts. Delete the folder yourself when you no longer need it. Data of other applications is not touched.
 
-#### Keep RustHost stopped
+#### Coordination
 
-`restore`, `recover` and a `create` with `onion-identity` refuse to run while RustHost does. They look at the start, again right before the first change, and again before the restored data counts. For a backup of the onion identity, they look before each of its files and before the archive gets its name. If RustHost was started during the exchange, the plugin moves nothing more and leaves the site closed for `recover`.
+RustHost supplies the resolved data folder, site root, settings path and server state for each operator call. During `create` it pauses changes to the selected running application through the reply. The SDK holds `runtime/backup.lock` for the worker session, and the plugin locks its own staging area separately. Stop RustHost before `restore`, `recover` or a backup with `onion-identity`.
 
-The command line holds RustHost's own lock, `runtime/instance.lock`, during a call to a stopped instance, so no server can start until the call ends. If nobody holds the lock, the plugin takes it. One gap is left: protocol 1 does not say who holds the lock. If the command line is killed in the middle of the exchange and a server starts at that moment, the plugin notices it only once the server's control address answers. Do not start RustHost before the call has ended.
+Backup reads the selected settings file and stores it as `settings.toml` in the archive. Exchange paths must stay inside the data folder. If the settings file is external, omit `settings` on restore. For a custom configuration, use the same configuration for preview, restore and recovery.
 
 To move to another computer, install RustHost and this plugin there. Run `status`, which creates `backups` in the data folder as a private folder, copy the archive into it, and restore. Install the plugins that `missing_plugins` names. RustHost checks the application, its approval and its publisher again when it starts.
 
@@ -108,12 +108,12 @@ rusthost-engine plugin settings rusthost-backup --set destination=/Volumes/Backu
 
 Every operation except `recover`, which uses no archives, checks the folder first and refuses it if
 
-- it is, contains or is inside the site folder of `settings.toml`, or
+- it overlaps the selected site root (including private application code) or the site directory in the selected configuration, or
 - on macOS and Linux, its permissions let other accounts in. `chmod 700` corrects that. A disk without permissions, such as many USB drives, cannot be used directly. Copy archives there yourself.
 
 A restore checks `backups` in the data folder as well, because replaced data goes there.
 
-What this does not cover: RustHost serves only its site folder, but it does not reserve the name `backups`. It accepts `[site] directory = "backups"` and would then publish what is in there. The plugin refuses to work with such settings, but cannot stop RustHost from serving them. It also does not know about a settings file given with `--config`, a folder served with `--serve`, or another server on this computer. On Windows it does not check who can open the folder.
+The plugin cannot prevent a different server or a future configuration from serving the archive folder. On Windows it does not check who can open the folder.
 
 Copy or delete archives as ordinary files. The plugin never deletes one.
 
@@ -129,7 +129,6 @@ A killed job can also leave files in the plugin's state folder. The next `create
 | --- | --- |
 | `stop RustHost first` | Stop the server. The same command then works without it |
 | `a restore was interrupted` | Stop RustHost and call `recover` |
-| `the restore is not complete and the site stays closed` | RustHost was started too early. Stop it and call `recover` |
 | `other accounts can open the backup folder` | Run the `chmod` in the message, or choose another folder |
 | `the backup folder and the site folder overlap`, or `[site] directory = "backups"` cannot be used | Give the site its own folder. If RustHost has served the old one, treat the archives in it as public |
 | `in the data folder overlap` | Two parts of the archive would go to the same place. Correct `[tls.manual_cert]` or leave out `tls` |
@@ -139,18 +138,6 @@ A killed job can also leave files in the plugin's state folder. The next `create
 | `belongs to another publisher` | Move the current `app-data/ID` folder away yourself if you are sure |
 | `not enough free disk space` | A restore needs the size of the archive in the data folder. Windows reports a full disk only when it is reached |
 | `cancelled` or timed out after 6 hours | Raise the limit with `plugin settings rusthost-backup --set limits.job_timeout="12 h"` |
-
-## What RustHost still has to provide
-
-The plugin works with today's engine and changes nothing in it. These points need engine work, each as its own decision.
-
-1. **A snapshot and restore service.** The platform document plans one, but protocol 1 has none. So the plugin reads the data layout itself, and a restore needs a stopped server. With a service, RustHost could pause the application and exchange its data while running.
-2. **A restore state in the application journal.** Until then, the plugin closes a site during the exchange with a deployment record that RustHost cannot read. That is documented to fail closed, but RustHost cannot say that a restore is the cause.
-3. **Coordination.** The smallest useful step is that the greeting or the call says that the caller holds `runtime/instance.lock` for the whole call, and that RustHost keeps it until the plugin process has ended, also when the command line is killed. That closes the gap under [Keep RustHost stopped](#keep-rusthost-stopped).
-4. **A reserved backup folder.** `backups` should be a reserved name like `runtime`, `plugins` and `app-data`, so RustHost refuses it as the site folder. The place of any other destination should be compared with the site when RustHost starts.
-5. **The path of the settings file.** A plugin is not told about `--config`. With another path, the site folder and certificate from `settings.toml` in the data folder count.
-6. **The engine version in the greeting.** Archives cannot record it, and the plugin cannot compare it.
-7. **Plugin operations in the console and administration page.** They show this plugin's settings and jobs, but only the command line can start a backup.
 
 ## Development
 

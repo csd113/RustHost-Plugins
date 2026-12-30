@@ -3,7 +3,8 @@
 use std::{fs, path::Path};
 
 use super::{CLOSED, Journal, STAGED_PREFIX, Swap, recover};
-use crate::instance::DEPLOYMENT;
+use crate::instance::{DEPLOYMENT, Instance};
+use rusthost_plugin::protocol::BackupContext;
 
 type Test = Result<(), Box<dyn std::error::Error>>;
 
@@ -17,6 +18,18 @@ fn interruptions_are_undone_or_completed() -> Test {
     for steps in 0..=5 {
         let temp = tempfile::tempdir()?;
         let data = temp.path();
+        let host = BackupContext {
+            data_dir: data.to_owned(),
+            settings_path: data.join("custom.toml"),
+            site_root: data.join("site"),
+            stopped: true,
+            engine_version: "0.1.0".into(),
+        };
+        let at = Instance {
+            host: &host,
+            data,
+            state: data,
+        };
         for (name, text) in [
             ("site/index.html", "old"),
             (&format!("{STAGED_PREFIX}site/index.html"), "new"),
@@ -40,7 +53,7 @@ fn interruptions_are_undone_or_completed() -> Test {
         };
         let path = data.join("journal.json");
         if steps >= 1 {
-            journal.begin(data, &path)?;
+            journal.begin(&at, &path)?;
             assert_eq!(read(data, DEPLOYMENT).as_deref(), Some(CLOSED));
         }
         // Half of the first exchange, then all of it, then the second.
@@ -71,13 +84,13 @@ fn interruptions_are_undone_or_completed() -> Test {
             let first = inconsistent.swaps.first_mut().ok_or("missing first swap")?;
             first.aside = "backups/other/site".to_owned();
             fs::write(&path, serde_json::to_vec(&inconsistent)?)?;
-            assert!(recover(data, &path).is_err());
+            assert!(recover(&at, &path).is_err());
             assert!(data.join("app-data/notes").exists());
             assert_eq!(read(data, DEPLOYMENT).as_deref(), Some(CLOSED));
             fs::write(&path, serde_json::to_vec(&journal)?)?;
         }
 
-        let undone = recover(data, &path)?;
+        let undone = recover(&at, &path)?;
         let is_new = steps == 5;
         assert_eq!(undone, (steps > 0).then_some(!is_new), "step {steps}");
         let (text, record) = if is_new {
@@ -98,7 +111,7 @@ fn interruptions_are_undone_or_completed() -> Test {
             data.join("backups/replaced-20260101T000000Z").exists(),
             is_new
         );
-        assert_eq!(recover(data, &path)?, None);
+        assert_eq!(recover(&at, &path)?, None);
     }
     Ok(())
 }

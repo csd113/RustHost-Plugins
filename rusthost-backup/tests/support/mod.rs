@@ -13,30 +13,38 @@ use std::{
 use rusthost_plugin::{
     framing,
     protocol::{
-        CallError, Caller, Cancel, Hello, HostCall, HostMessage, Identity, Job, PROTOCOL,
-        PluginMessage, Shutdown,
+        BackupContext, BackupHello, BackupReady, CallError, Caller, Cancel, Hello, HostCall,
+        HostMessage, Identity, Job, PROTOCOL, PluginMessage, Shutdown,
     },
 };
 use serde_json::{Map, Value, json};
 
 pub type Test<T = ()> = Result<T, Box<dyn Error>>;
 
-/// What to do when a stage begins, and whether to cancel the job after it.
-type Meanwhile<'a> = (&'a str, &'a dyn Fn() -> Test<bool>);
-
 pub struct Data {
     temp: tempfile::TempDir,
+    pub settings: PathBuf,
+    pub site: PathBuf,
+    pub stopped: bool,
+    pub coordinated: bool,
 }
 
 impl Data {
     /// An installation with this plugin and a static page.
     pub fn new() -> Test<Self> {
+        let temp = tempfile::tempdir()?;
         let data = Self {
-            temp: tempfile::tempdir()?,
+            settings: temp.path().join("settings.toml"),
+            site: temp.path().join("site"),
+            temp,
+            stopped: true,
+            coordinated: true,
         };
         fs::create_dir_all(data.path("plugins/rusthost-backup/state"))?;
         data.write("settings.toml", "[site]\ndirectory = \"site\"\n")?;
         data.write("site/index.html", "original")?;
+        data.write("runtime/backup.lock", "")?;
+        data.write("runtime/instance.lock", "")?;
         Ok(data)
     }
 
@@ -75,19 +83,7 @@ impl Data {
         operation: &str,
         args: Value,
     ) -> Test<Result<Value, CallError>> {
-        self.run(operation, args, "", Some((stage, &|| Ok(true))))
-    }
-
-    /// Do something else as soon as the job reports a stage.
-    #[cfg(unix)]
-    pub fn call_while(
-        &self,
-        (stage, change): (&str, &dyn Fn() -> Test),
-        operation: &str,
-        args: Value,
-    ) -> Test<Result<Value, CallError>> {
-        let change = || change().map(|()| false);
-        self.run(operation, args, "", Some((stage, &change)))
+        self.run(operation, args, "", Some(stage))
     }
 
     pub fn create(&self, args: Value) -> Test<String> {
@@ -107,10 +103,9 @@ impl Data {
         operation: &str,
         args: Value,
         destination: &str,
-        meanwhile: Option<Meanwhile<'_>>,
+        cancel_at: Option<&str>,
     ) -> Test<Result<Value, CallError>> {
         // As the command line does during a call to a stopped instance.
-        self.write("runtime/instance.lock", "")?;
         let host = fs::File::open(self.path("runtime/instance.lock"))?;
         // Waits, because a program that another test starts at the same moment
         // can hold the lock of an earlier call until it runs.
@@ -123,10 +118,8 @@ impl Data {
             .spawn()?;
         let mut input = child.stdin.take().ok_or("stdin")?;
         let mut output = child.stdout.take().ok_or("stdout")?;
-        let mut send =
-            |message: &HostMessage| -> Test { Ok(input.write_all(&framing::encode(message)?)?) };
         let state = self.path("plugins/rusthost-backup/state");
-        send(&HostMessage::Hello(Hello {
+        let message = HostMessage::Hello(Hello {
             protocols: vec![PROTOCOL],
             plugin: Identity {
                 id: env!("CARGO_PKG_NAME").into(),
@@ -137,10 +130,29 @@ impl Data {
             limits: Map::from_iter([("worker_threads".into(), json!(1))]),
             secrets: BTreeMap::new(),
             streams: None,
-        }))?;
-        let Some(PluginMessage::Ready(_)) = framing::read(&mut output)? else {
+        });
+        let backup = self.coordinated.then(|| BackupContext {
+            data_dir: self.path(""),
+            settings_path: self.settings.clone(),
+            site_root: self.site.clone(),
+            stopped: self.stopped,
+            engine_version: "0.1.0".into(),
+        });
+        input.write_all(&framing::encode(&BackupHello { message, backup })?)?;
+        let Some(BackupReady {
+            message: PluginMessage::Ready(_),
+            backup_locked,
+        }) = framing::read(&mut output)?
+        else {
             return Err("not ready".into());
         };
+        assert_eq!(backup_locked, self.coordinated);
+        if backup_locked {
+            let lock = fs::File::open(self.path("runtime/backup.lock"))?;
+            assert!(matches!(lock.try_lock(), Err(fs::TryLockError::WouldBlock)));
+        }
+        let mut send =
+            |message: &HostMessage| -> Test { Ok(input.write_all(&framing::encode(message)?)?) };
         send(&HostMessage::Call(HostCall {
             id: 1,
             operation: format!("rusthost-backup.{operation}"),
@@ -160,10 +172,7 @@ impl Data {
         let reply = loop {
             match framing::read(&mut output)? {
                 Some(PluginMessage::Progress(progress)) => {
-                    if let Some((stage, act)) = meanwhile
-                        && stage == progress.stage
-                        && act()?
-                    {
+                    if cancel_at == Some(progress.stage.as_str()) {
                         send(&HostMessage::Cancel(Cancel { call: 1 }))?;
                     }
                 }

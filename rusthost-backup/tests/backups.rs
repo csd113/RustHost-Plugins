@@ -87,12 +87,66 @@ fn no_operation_uses_a_public_backup_folder() -> Test {
     Ok(())
 }
 
+/// Neither an unrelated settings file nor a directory inferred from it is authoritative.
+#[test]
+fn resolved_site_and_settings_control_the_exchange() -> Test {
+    let mut data = Data::new()?;
+    data.site = data.path("managed");
+    data.settings = data.path("config/chosen.toml");
+    data.write("managed/private/code", "selected")?;
+    data.write("settings.toml", "invalid =")?;
+    data.write("config/chosen.toml", "[site]\ndirectory = \"managed\"\n")?;
+    let archive = data.create(json!({}))?;
+    data.write("managed/private/code", "changed")?;
+    data.write("config/chosen.toml", "")?;
+    data.restore(&archive)?;
+    assert_eq!(data.read("managed/private/code")?, "selected");
+    assert_eq!(data.read("site/index.html")?, "original");
+
+    let args = json!({ "archive": archive, "include": ["settings"] });
+    let preview = data.call("preview", args)??;
+    let confirm = text(&preview, "confirmation")?;
+    let args = json!({ "archive": archive, "include": ["settings"], "confirm": confirm });
+    data.call("restore", args.clone())??;
+    assert!(data.read("config/chosen.toml")?.contains("managed"));
+    assert_eq!(data.read("settings.toml")?, "invalid =");
+
+    let outside = tempfile::tempdir()?;
+    data.settings = outside.path().join("external.toml");
+    fs::write(&data.settings, "external = true")?;
+    assert_eq!(
+        refused(data.call("preview", args.clone()))?,
+        "invalid-arguments"
+    );
+    assert_eq!(refused(data.call("restore", args))?, "invalid-arguments");
+    assert_eq!(fs::read_to_string(&data.settings)?, "external = true");
+
+    data.site = outside.path().join("entire-site");
+    let private = data.site.join("private");
+    fs::create_dir_all(&private)?;
+    assert_eq!(
+        refused(data.call_to(&private, "status", json!({})))?,
+        "invalid-arguments"
+    );
+    assert_eq!(
+        refused(data.call("preview", json!({"archive": archive})))?,
+        "invalid-arguments"
+    );
+    Ok(())
+}
+
 /// The second of two overlapping parts would replace the first one, and what
 /// was set aside for it.
 #[test]
 fn overlapping_places_are_refused_before_unpacking() -> Test {
     let dev = "runtime/tls/dev/self-signed.pem";
-    for place in ["site/own.pem", dev] {
+    for place in [
+        "site/own.pem",
+        dev,
+        "runtime/backup.lock",
+        "runtime/instance.lock",
+        "runtime/app/restore.toml",
+    ] {
         let data = Data::new()?;
         data.write(dev, "development")?;
         data.write(place, "current")?;
@@ -198,7 +252,7 @@ fn application_moves_with_consistent_data() -> Test {
     database.execute_batch("COMMIT;")?;
     drop(database);
 
-    let other = Data::new()?;
+    let mut other = Data::new()?;
     // Creates the private backup folder.
     other.call("status", json!({}))??;
     for name in [&archive, &secret] {
@@ -222,11 +276,13 @@ fn application_moves_with_consistent_data() -> Test {
     // Without one it can, and the site stays as it is.
     fs::remove_file(other.path(DEPLOYMENT))?;
     other.write("settings.toml", "[site]\ndirectory = \"other\"\n")?;
+    other.site = other.path("other");
     let redirected = json!({"archive": secret, "include": ["settings"]});
     assert_eq!(refused(other.call("preview", redirected))?, "incompatible");
     other.restore(&secret)?;
     assert!(other.read("settings.toml")?.contains("other"));
     other.write("settings.toml", "")?;
+    other.site = other.path("site");
     assert_eq!(
         other.read("app-data/guests/secrets.toml")?,
         "key = \"synthetic\"\n"
@@ -408,9 +464,9 @@ fn cancelled_work_leaves_nothing_behind() -> Test {
 #[cfg(unix)]
 #[test]
 fn failed_or_untimely_restore_keeps_the_site() -> Test {
-    use std::os::unix::{fs::PermissionsExt as _, net::UnixListener};
+    use std::os::unix::fs::PermissionsExt as _;
 
-    let data = Data::new()?;
+    let mut data = Data::new()?;
     drop(application(&data)?);
     let archive = data.create(json!({}))?;
     data.write("site/public/index.html", "changed")?;
@@ -425,13 +481,7 @@ fn failed_or_untimely_restore_keeps_the_site() -> Test {
     fs::set_permissions(&root, fs::Permissions::from_mode(0o700))?;
     assert_eq!(refused(outcome)?, "internal");
 
-    // A server that runs has the database open.
-    let socket = data.path("control");
-    let _server = UnixListener::bind(&socket)?;
-    data.write(
-        "runtime/control/access.json",
-        json!({ "address": socket, "token": "" }).to_string(),
-    )?;
+    data.stopped = false;
     assert_eq!(refused(data.call("restore", args))?, "unavailable");
 
     assert_eq!(data.read("site/public/index.html")?, "changed");
@@ -445,59 +495,22 @@ fn failed_or_untimely_restore_keeps_the_site() -> Test {
     Ok(())
 }
 
-/// Hours can pass between the first look and the moment when it matters.
-#[cfg(unix)]
+/// The SDK owns the exclusion lock. A package probe grants no access.
 #[test]
-fn server_that_starts_meanwhile_stops_the_work() -> Test {
-    use std::os::unix::net::UnixListener;
-
-    let data = Data::new()?;
-    let arti = "plugins/rusthost-arti";
-    let install = "version = \"0.1.2\"\ninstalled = true\n";
-    data.write(&format!("{arti}/install.toml"), install)?;
-    data.write(&format!("{arti}/state/key"), "synthetic")?;
-    // Large enough that the server starts in the middle.
-    File::create(data.path("site/large"))?.set_len(256 << 20)?;
+fn backup_requires_a_coordinated_session_and_respects_running_mode() -> Test {
+    let mut data = Data::new()?;
+    data.coordinated = false;
+    assert_eq!(refused(data.call("status", json!({})))?, "not-approved");
+    assert!(!data.path("backups").exists());
+    data.coordinated = true;
+    data.stopped = false;
     let archive = data.create(json!({}))?;
-    data.write("site/index.html", "changed")?;
     let preview = data.call("preview", json!({ "archive": archive }))??;
-    let confirm = text(&preview, "confirmation")?;
-
-    let (access, socket) = ("runtime/control/access.json", data.path("control"));
-    for (stage, operation, args) in [
-        (
-            "Unpacking",
-            "restore",
-            json!({ "archive": archive, "confirm": confirm }),
-        ),
-        (
-            "Writing the archive",
-            "create",
-            json!({ "include": ["onion-identity"] }),
-        ),
-    ] {
-        let server = std::cell::OnceCell::new();
-        let start = || -> Test {
-            if server.get().is_none() {
-                drop(server.set(UnixListener::bind(&socket)?));
-                let control = json!({ "address": socket, "token": "" });
-                data.write(access, control.to_string())?;
-            }
-            Ok(())
-        };
-        let outcome = data.call_while((stage, &start), operation, args);
-        assert_eq!(refused(outcome)?, "unavailable", "{operation}");
-        drop(server);
-        fs::remove_file(&socket)?;
-        fs::remove_file(data.path(access))?;
-    }
-    assert_eq!(data.read("site/index.html")?, "changed");
+    assert_eq!(preview.get("running"), Some(&json!(true)));
+    assert_eq!(refused(data.call("recover", json!({})))?, "unavailable");
+    let identity = json!({ "include": ["onion-identity"] });
+    assert_eq!(refused(data.call("create", identity))?, "unavailable");
     assert_eq!(fs::read_dir(data.path("backups"))?.count(), 1);
-    assert!(
-        !data
-            .path("plugins/rusthost-backup/state/journal.json")
-            .exists()
-    );
     Ok(())
 }
 
