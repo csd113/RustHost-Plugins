@@ -71,6 +71,8 @@ impl Source {
     fn frames(&self, job: &Job<'_>, mut emit: impl FnMut(&[u8], u32) -> Result<()>) -> Result<()> {
         if self.header.format == Format::Gif {
             animation::visit(job, &self.header, &self.data, emit)
+        } else if self.header.webp_animation.is_some() {
+            decode::webp::visit(job, &self.header, &self.data, emit)
         } else {
             let result = decode::still(job, &self.header, &self.data);
             job.check()?;
@@ -132,6 +134,13 @@ fn convert(call: &Call, args: &Convert, operation: Operation) -> Result<Converte
     if header.format == Format::Gif && args.format != Output::Webp {
         return Err(unsupported("GIF input requires WebP output"));
     }
+    if header.webp_animation.is_some()
+        && (args.format != Output::Webp || operation == Operation::KeepExif)
+    {
+        return Err(unsupported(
+            "animated WebP requires WebP output without EXIF retention",
+        ));
+    }
     let exif = if operation == Operation::KeepExif {
         Some(
             header
@@ -148,11 +157,25 @@ fn convert(call: &Call, args: &Convert, operation: Operation) -> Result<Converte
         args,
         operation == Operation::Thumbnail,
     )?;
-    job.encoding(header, transform.output, mode, source.work)?;
+    // WebP can carry a single timed frame. Keep its animation container
+    // except for an explicit first-frame preview. GIF previews stay animated.
+    let animated = if header.webp_animation.is_some() {
+        operation != Operation::Thumbnail
+    } else {
+        header.playback.frames > 1
+    };
+    let animation = animated.then_some(header.playback);
+    job.encoding(
+        header,
+        transform.output,
+        mode,
+        source.work,
+        animation.map_or(1, |p| p.frames),
+    )?;
     let writer = encode::Writer {
         transform,
         mode,
-        playback: header.playback,
+        animation,
         exif,
     };
     writer.write(&job, &source)

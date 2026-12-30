@@ -1,6 +1,8 @@
 # RustHost Image
 
-Image inspects, transforms and converts one host-supplied file per job. A default conversion creates a **lossless WebP** and removes identifying metadata. JPEG and PNG are also available for stills. An animated GIF becomes an animated WebP.
+Image inspects, transforms and converts one host-supplied file per job. A default conversion creates a **lossless WebP** and removes identifying metadata. JPEG and PNG are also available for stills. Animated GIF and WebP sources convert to animated WebP.
+
+Animated WebP **input** and its first-frame preview are available in this development source. The published 0.1.0 packages predate that support.
 
 This is the `rusthost-image` 0.1.0 plugin for [issue 6](https://github.com/csd113/RustHost-Plugins/issues/6). The SDK, package reader and packer use [RustHost 4a75a998](https://github.com/csd113/RustHost/tree/4a75a9986646f03f6d1a6bff6891531e6662c7a3), plugin protocol 1. Native CI is configured for macOS and Linux on ARM64 and x86-64, and Windows on x86-64 MSVC. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
 
@@ -57,13 +59,13 @@ Every operation is a job on an on-demand process. Each takes exactly one `source
 | `rusthost-image.thumbnail` | Read and create a preview. App, operator or plugin | [Required width and height](schemas/thumbnail-params.json) | One WebP `image` |
 | `rusthost-image.convert-with-exif` | Explicit permission to copy sensitive EXIF. App or operator, with `allow_exif` enabled | Same conversion options, source must have supported EXIF | One `image` |
 
-[Inspection](schemas/inspect-result.json) returns `format`, `bytes`, upright `width` and `height`, `alpha` (any non-opaque pixel), `frames`, `duration_ms` (one cycle) and `play_count` (complete cycles, zero for infinite playback). A still reports `1, 0, 1` for those last three fields. Inspection decodes the pixels, including all GIF frames. It reports no names, paths or raw metadata.
+[Inspection](schemas/inspect-result.json) returns `format`, `bytes`, upright `width` and `height`, `alpha` (any non-opaque pixel), `frames`, `duration_ms` (one cycle) and `play_count` (complete cycles, zero for infinite playback). A still reports `1, 0, 1` for those last three fields. Inspection decodes every displayed canvas, including all GIF and WebP frames. It reports no names, paths or raw metadata.
 
 [Conversion results](schemas/convert-result.json) describe the **output** and add `lossless` and `exif_retained`. The image travels as a separate host file reference. Its private output name is `image.webp`, `image.jpg` or `image.png` with `image/webp`, `image/jpeg` or `image/png` respectively. The result reports actual bytes even when compression grows a file. A conversion always encodes a new image.
 
 ### Transform order and options
 
-1. Validate the file and decode it. Compose the visible canvas of each GIF frame. Apply HEIF presentation transforms, normalize supported colour to sRGB and apply any remaining EXIF orientation.
+1. Validate the file and decode it. Apply HEIF presentation transforms where applicable, normalize supported colour to sRGB, compose GIF or WebP rectangles into visible frames and apply any remaining EXIF orientation.
 2. Optionally `crop` in the upright image. Supply integer `x` and `y` from the top left and positive `width` and `height`. The rectangle must fit entirely.
 3. `rotate` clockwise by 0, 90, 180 or 270 degrees. Then apply `flip_horizontal` and `flip_vertical` in those axes. Both default to false.
 4. Set either `width` or `height` for proportional sizing, rounded to the nearest pixel with a minimum of one. Setting both requests an exact size, which can distort or enlarge. With neither, keep the current size. Thumbnail takes only the two box dimensions, preserves proportions and never enlarges. Filtering uses area reduction, bilinear enlargement and alpha-weighted colours.
@@ -81,12 +83,17 @@ Image checks signatures, container structure, declared sizes and actual decode r
 | `image/jpeg` | One 8-bit grayscale or three-component JPEG, up to 64 scans | WebP, JPEG, PNG |
 | `image/png` | Static PNG, including indexed, interlaced, 16-bit and transparent samples | WebP, JPEG, PNG |
 | `image/webp` | Static VP8, VP8 with ALPH, or VP8L within the entropy table budget | WebP, JPEG, PNG |
+| `image/webp` | Animated VP8X with ANIM and one or more ANMF rectangles using those same codecs | WebP only |
 | `image/bmp` | Bottom-up 24/32-bit RGB or standard 32-bit BGRA masks | WebP, JPEG, PNG |
 | `image/tiff` | Classic, single-page, chunky 8-bit gray/RGB strips with optional straight alpha. Plain, LZW, Deflate or PackBits | WebP, JPEG, PNG |
 | `image/heic`, `image/heif` | HEVC still subset below. Inspection reports `heic` | WebP, JPEG, PNG |
 | `image/gif` | Single picture or composited animation | WebP only |
 
-Animated WebP input, APNG, multi-picture JPEG, additional TIFF pages, CMYK JPEG, unsupported HEIF presentations and unrecognized critical data fail explicitly. No original-file fallback. The output side limit is 16,384 pixels for VP8L, 16,383 for VP8 and 65,535 for JPEG, still subject to operator limits.
+APNG, multi-picture JPEG, additional TIFF pages, CMYK JPEG, unsupported HEIF presentations and unrecognized critical data fail explicitly. No original-file fallback. The output side limit is 16,384 pixels for VP8L, 16,383 for VP8 and 65,535 for JPEG, still subject to operator limits.
+
+**WebP playback.** Image starts with transparent black and treats the ANIM background colour as a hint. Each rectangle replaces its region or blends over it using straight alpha in 8-bit sRGB. Disposal clears only that rectangle to transparent after display. Conversion applies orientation and requested transforms to each visible canvas and writes full-canvas replacement frames. It preserves millisecond delays and the ANIM play count directly, including infinite playback and single-frame animation containers. Both lossless and quality-controlled lossy WebP are available. JPEG, PNG, EXIF retention, unknown chunks, duplicate metadata and mismatched frame dimensions are refused for animated WebP.
+
+For animated WebP, `rusthost-image.thumbnail` returns a still lossless WebP of the first composited, oriented canvas. It validates the entire source before publication. Frame, duration and cumulative source limits include later frames, while only one destination canvas counts toward total work. Animated GIF thumbnails retain their existing animation.
 
 **GIF playback.** The compositor draws each offset rectangle over a transparent canvas, skips transparent indices, snapshots the result, then retains it, clears the rectangle to transparent or restores the previous canvas as directed. Each full-canvas ANMF replaces the previous frame without blending. Every transform applies to every displayed frame. Durations are centiseconds multiplied by 10. A missing loop extension means one playback. Netscape zero means infinite. A positive repeat count of 1 or 2 means 2 or 3 complete plays. 65,535 repeats cannot fit and are refused. Single-frame GIFs produce still WebP. Both VP8L and VP8 with lossless alpha support animation. Browsers may normalize very short delays. See the [WebP container](https://developers.google.com/speed/webp/docs/riff_container) and [Chromium repetition semantics](https://chromium.googlesource.com/chromium/src/+/HEAD/cc/paint/image_animation_count.h).
 
