@@ -147,4 +147,4 @@ cargo clippy --locked -p rusthost-backup --all-targets --all-features -- \
 cargo test --locked -p rusthost-backup
 ```
 
-The tests drive the real program on synthetic data folders. A release also needs release targets and a reviewed `licenses/THIRD-PARTY.txt`.
+The tests drive the real program on synthetic data folders. The locked third-party dependency notices are in [licenses/THIRD-PARTY.txt](licenses/THIRD-PARTY.txt). Release target declarations and platform runtime acceptance remain outstanding.
