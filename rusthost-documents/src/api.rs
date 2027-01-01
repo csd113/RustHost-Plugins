@@ -90,6 +90,16 @@ pub struct Extracted {
     pub empty_pages: Vec<usize>,
 }
 
+#[derive(Serialize)]
+pub struct Converted {
+    #[serde(flatten)]
+    pub range: Pages,
+    pub bytes: usize,
+    pub empty_pages: Vec<usize>,
+    pub image_pages: Vec<usize>,
+    pub uncertain_pages: Vec<usize>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Compose {

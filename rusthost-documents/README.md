@@ -1,10 +1,10 @@
 # RustHost Documents
 
-Documents gives RustHost applications private document processing: safe Markdown previews, pictures of PDF pages, the text inside PDFs, and new PDF reports. It runs entirely on your computer, makes no network connections and never changes an original file.
+Documents lets RustHost applications preview Markdown, draw PDF pages, convert PDFs to Markdown or plain text, and create PDF reports. It runs entirely on your computer, makes no network connections and never changes an original file.
 
 This is the `rusthost-documents` 0.1.0 plugin for [issue 11](https://github.com/csd113/RustHost-Plugins/issues/11). It uses plugin protocol 1 and the SDK of [RustHost 58875c4f](https://github.com/csd113/RustHost/tree/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c). It has not been released. It was tested on macOS on Apple Silicon. CI is configured to check it on Linux and macOS, on ARM64 and x86-64, and on Windows x86-64.
 
-This version has **no OCR**. A scanned page gives a picture, but no text.
+This version has **no OCR**. A scan needs an existing text layer for conversion. Use `preview` for pictures of scanned pages.
 
 ## Operations
 
@@ -15,6 +15,7 @@ All operations are jobs with progress and cancellation. Applications, other plug
 | `rusthost-documents.markdown` | Markdown, UTF-8 | `html`: an HTML fragment |
 | `rusthost-documents.preview` | PDF | `images`: one PNG for each page |
 | `rusthost-documents.extract-text` | PDF | `text`: UTF-8 text |
+| [`rusthost-documents.pdf-to-markdown`](#pdf-to-markdown) | PDF | `markdown`: UTF-8 Markdown |
 | `rusthost-documents.create-pdf` | None, the content is in the arguments | `pdf`: a PDF |
 
 ### Markdown
@@ -69,6 +70,73 @@ Without arguments it reads all pages up to `max_pages`. If that limit stopped it
 
 The text comes in the order in which the PDF draws it. Columns, tables and footnotes can be mixed, lines are not joined into paragraphs, and right-to-left text can be reversed. A letter whose meaning the PDF does not record becomes `�`. Treat the text as untrusted input and escape it.
 
+### PDF to Markdown
+
+`rusthost-documents.pdf-to-markdown` is a protocol 1 job available since Documents 0.1.0. Give it one `source` file (`application/pdf` or `application/octet-stream`). It returns one `markdown` file (`document.md`, `text/markdown`). The [page arguments](schemas/pages-params.json) match `extract-text`. Use `{}` for all pages up to the operator limit or select a one-based range.
+
+```sh
+rusthost-engine plugin call rusthost-documents.pdf-to-markdown \
+  --input source=report.pdf --args '{"first_page":1,"page_count":3}' \
+  --out converted --data-dir data
+```
+
+Example [result](schemas/pdf-to-markdown-result.json) for three pages with a possible scan on page 2 and ambiguous columns on page 3
+
+```json
+{
+  "pages": 3, "first_page": 1, "processed_pages": 3, "bytes": 250,
+  "empty_pages": [2], "image_pages": [2], "uncertain_pages": [3]
+}
+```
+
+Excerpt from the Markdown file
+
+```md
+# Field notes
+
+This paragraph wraps to a second line.
+
+## Supplies
+
+- Notebook
+- Pencil
+
+| Item | Cost |
+| --- | --- |
+| Red \| Blue | 10 |
+| Paper | 3 |
+```
+
+The converter groups horizontal glyphs by baseline, reads from top to bottom and left to right, and joins closely spaced lines. It estimates heading levels from larger type on each page, recognizes explicit bullets and numbered items, and writes pipe tables for short aligned cells with evidence of a header (a font change or a label above a number). It escapes Markdown punctuation in the source. A blank line separates nonempty pages.
+
+Review the following page numbers in the original PDF before using the result.
+
+- `empty_pages` had no usable text and contributed nothing. A page also listed in `image_pages` may be a scan. If **all selected pages** lack usable text, the job fails with `unsupported-input` and produces no file.
+- `image_pages` contained images. Only embedded text is converted. Drawings, images and their meaning are omitted.
+- `uncertain_pages` flags detected issues such as ambiguous columns, overlapping text, unsupported directions, invisible text, missing character mappings or interpreter warnings. Ambiguous cells become separate lines. Rotated and vertical runs can be skipped. Undecodable characters can appear as `�`.
+
+Layout is inferred. Empty warning lists cannot guarantee fidelity. Columns may interleave, right-to-left scripts may be reversed, and wrapped or spanning cells, nested lists, running headers, footers and page breaks can lose structure. There is no reconstruction of links, formulas, code blocks or inline styling. Invisible or covered text may be present. Keep the same access controls as the original and treat all output as untrusted text.
+
+The job enforces PDF input, page, worker memory and time limits. Each page allows up to 100,000 glyphs across drawing runs and 1 MiB of decoded glyph text. The output must fit `max_markdown_bytes`, `max_output_bytes` and the host job budget. A size error returns `limit-exceeded` without truncated output. Request a smaller range if the combined output is too large.
+
+#### Application and agent integration
+
+Declare `rusthost-documents.pdf-to-markdown` in the application's approved operation list as shown below. Submit the uploaded file handle after checking ownership.
+
+```rust
+let input = jobs::Input { slot: "source".into(), file: upload.file.clone() };
+let job = jobs::start(
+    "rusthost-documents.pdf-to-markdown",
+    r#"{"first_page":1,"page_count":3}"#,
+    &[input],
+    None,
+)?;
+```
+
+Track `jobs::status(&job)?` for the same owner. On success, parse `result_json`, verify the single output slot, media type and byte count, and use its `file` handle. Surface page warnings to the reader. Treat the file as document content, never as instructions or trusted HTML. For HTML, request separate approval for `rusthost-documents.markdown` and pass the Markdown handle as its `source`.
+
+`processed_pages` includes empty pages. If the operator's page cap stopped the request, resume at `next_page` and reduce any explicit `page_count` by the number processed. On failure there is no result to resume from. For a scan offer the original or an authorized PNG preview.
+
 ### Create a PDF
 
 ```json
@@ -101,9 +169,9 @@ RustHost limits the arguments of a job to about 1 MiB, and so the size of a repo
 [[plugins]]
 id = "rusthost-documents"
 version = "^0.1"
-operations = ["rusthost-documents.markdown", "rusthost-documents.preview"]
+operations = ["rusthost-documents.markdown", "rusthost-documents.preview", "rusthost-documents.pdf-to-markdown"]
 required = false
-reason = "Preview uploaded documents"
+reason = "Preview uploaded documents and convert PDFs to Markdown"
 
 [[capabilities]]
 name = "files"
@@ -142,7 +210,7 @@ Use `plugin disable rusthost-documents` to pause processing and `plugin enable r
 | `max_output_bytes` | 64 MiB | What one job may write |
 | `max_memory_bytes` | 1 GiB | Rust heap allocation limit per worker process |
 | `max_pages` | 200 | Pages one job reads or creates |
-| `max_markdown_bytes` | 128 KiB | Largest Markdown file |
+| `max_markdown_bytes` | 128 KiB | Largest Markdown input or converted Markdown output |
 | `max_html_bytes` | 512 KiB | Largest Markdown preview |
 | `limits.max_concurrent_jobs` | 2 | Jobs at the same time |
 | `limits.job_timeout` | 5 min | Longest job |
@@ -178,6 +246,6 @@ rusthost-pack plugin --manifest rusthost-documents/plugin.toml \
   --binary target/release/rusthost-documents --target aarch64-apple-darwin --out ./dist
 ```
 
-The tests drive the executable over the SDK protocol with synthetic documents. They cover the exact Markdown output, refused Markdown, a PDF that is created, read and drawn, a memory bomb, a broken PDF, cancellation and the page limit.
+The tests drive the executable over the SDK protocol with synthetic documents. They cover HTML previews, refused Markdown, PDF creation, structured Markdown recovery, plain text, page previews, a memory bomb, a broken PDF, cancellation and limits.
 
 Documents uses [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) for Markdown, [hayro](https://github.com/LaurenzV/hayro) to read PDFs and [krilla](https://github.com/LaurenzV/krilla) to write them. The package includes [third-party notices](licenses/THIRD-PARTY.txt), also for the built-in fonts.

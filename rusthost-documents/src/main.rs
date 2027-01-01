@@ -6,6 +6,7 @@ mod api;
 mod compose;
 mod markdown;
 mod pdf;
+mod pdf_markdown;
 mod text;
 mod worker;
 

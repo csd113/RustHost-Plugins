@@ -1,0 +1,48 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "pages": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Pages in the document."
+    },
+    "first_page": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "processed_pages": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "next_page": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Resume here if the job reached the operator's page limit."
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Size of the UTF-8 Markdown output."
+    },
+    "empty_pages": {
+      "type": "array",
+      "description": "Pages omitted for lack of usable text. An empty page with an image may be a scan. No OCR is performed.",
+      "items": { "type": "integer", "minimum": 1 }
+    },
+    "image_pages": {
+      "type": "array",
+      "description": "Pages containing images. Images are omitted even if text was recovered.",
+      "items": { "type": "integer", "minimum": 1 }
+    },
+    "uncertain_pages": {
+      "type": "array",
+      "description": "Check these pages against the original for unsupported layout, undecodable text or PDF interpreter warnings.",
+      "items": { "type": "integer", "minimum": 1 }
+    }
+  },
+  "required": [
+    "pages", "first_page", "processed_pages", "bytes",
+    "empty_pages", "image_pages", "uncertain_pages"
+  ]
+}
