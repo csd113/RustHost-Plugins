@@ -1,0 +1,32 @@
+[package]
+name = "rusthost-general"
+version = "0.1.0"
+description = "Bounded, portable computing operations for RustHost applications"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+blake3 = { version = "1.8.9", features = ["pure"] }
+chrono = { version = "0.4.46", default-features = false, features = ["std"] }
+crc32fast = "1.5.6"
+csv = "1.4.0"
+getrandom = "0.4.4"
+hex = "0.4.3"
+jsonschema = { version = "0.68.0", default-features = false }
+qrcode = { version = "0.15.0", default-features = false, features = ["std", "svg"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde-saphyr = { version = "3.2.0", default-features = false, features = ["deserialize", "serialize"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+sha2 = "0.11.3"
+toml = "1.2.3"
+unicode-normalization = "0.1.26"
+uuid = { version = "1.30.0", default-features = false }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zune-png = { version = "0.5.4", default-features = false, features = ["std"] }

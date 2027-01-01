@@ -1,8 +1,8 @@
 # RustHost-Plugins
 
-Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Each is a separate native executable that adds one specialized capability without adding its dependencies to the RustHost core.
+Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Each owns its dependencies independently of the RustHost core. Installable plugins currently use native executables.
 
-> **In development.** Arti, Backup, Image, Transcode, Search and Documents are available for local testing. The other four plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
+> **In development.** Arti, Backup, Image, Transcode, Search and Documents are available for local testing. General has a WASM operation library pending engine support. The other plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
 
 ## Future compatibility: portable WebAssembly plugins
 
@@ -33,6 +33,7 @@ Good initial candidates are text transformation, Markdown, bounded document proc
 | [rusthost-arti](rusthost-arti/README.md) | Tor onion-service hosting via Arti | [#9](https://github.com/csd113/RustHost-Plugins/issues/9) | Implemented |
 | [rusthost-search](rusthost-search/README.md) | Private full-text search for applications | [#10](https://github.com/csd113/RustHost-Plugins/issues/10) | Implemented |
 | [rusthost-documents](rusthost-documents/README.md) | Safe Markdown previews, PDF pages, text extraction and PDF creation | [#11](https://github.com/csd113/RustHost-Plugins/issues/11) | Implemented |
+| [rusthost-general](rusthost-general/README.md) | Portable validation, data, text and computation utilities | [#25](https://github.com/csd113/RustHost-Plugins/issues/25) | WASM library only, pending plugin ABI |
 
 ## What stays in RustHost
 
@@ -40,7 +41,7 @@ Static hosting, HTTP/HTTPS serving, SQLite, the standard application runtime and
 
 [Arti](rusthost-arti/README.md) provides [opt-in Tor hosting](https://github.com/csd113/RustHost/issues/68). [Image](rusthost-image/README.md) uses pure-Rust codecs. [Transcode](rusthost-transcode/README.md) embeds OxideAV. [Search](rusthost-search/README.md) embeds Tantivy. [Documents](rusthost-documents/README.md) uses pure-Rust PDF libraries. FFmpeg and ffprobe are development references only.
 
-The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/docs/architecture/application-and-plugin-platform.md). All six implementations use package format 1 and protocol 1.
+The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/docs/architecture/application-and-plugin-platform.md). All six native implementations use package format 1 and protocol 1.
 
 ## Installing and updating one plugin
 

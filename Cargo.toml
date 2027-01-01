@@ -8,6 +8,7 @@ members = [
     "rusthost-dashboard",
     "rusthost-documents",
     "rusthost-email",
+    "rusthost-general",
     "rusthost-image",
     "rusthost-rustwave",
     "rusthost-search",
