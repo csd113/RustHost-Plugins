@@ -44,9 +44,9 @@ export function select(env, members) {
   requireThat(pkg && pluginId.test(id), 'Unknown plugin');
   requireThat(version.test(pkg.version) && (!tagged || env.GITHUB_REF_NAME === tagOf({ id, version: pkg.version })),
     'Tag and Cargo version must agree');
+  requireThat(pkg.releases.length > 0, 'Plugin declares no release-targets. Release is disabled.');
   requireThat(pkg.description?.trim() && pkg.license?.trim() && pkg.repository === publisher.homepage &&
     pkg.targets.some(t => t.name === id && t.kind.includes('bin')), 'Missing plugin or binary metadata');
-  requireThat(pkg.releases.length > 0, 'Plugin declares no release-targets. Release is disabled.');
   return pkg;
 }
 
