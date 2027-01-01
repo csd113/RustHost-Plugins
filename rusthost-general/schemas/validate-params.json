@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "schema_json": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536,
+      "description": "JSON Schema as JSON text, up to 8192 bytes compacted"
+    },
+    "instance_json": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536,
+      "description": "Instance as JSON text"
+    }
+  },
+  "required": [
+    "schema_json",
+    "instance_json"
+  ],
+  "additionalProperties": false
+}

@@ -1,4 +1,7 @@
-//! General's operation library. The `RustHost` component binding is pending upstream.
+//! Bounded General operations and the `RustHost` WASI component.
+
+#[cfg(all(target_arch = "wasm32", target_os = "wasi", not(test)))]
+mod component;
 
 pub mod archive;
 mod data;

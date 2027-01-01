@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "value": {
+      "type": "string",
+      "maxLength": 65536
+    },
+    "offset_minutes": {
+      "type": "integer",
+      "minimum": -1439,
+      "maximum": 1439
+    }
+  },
+  "required": [
+    "value"
+  ],
+  "additionalProperties": false
+}

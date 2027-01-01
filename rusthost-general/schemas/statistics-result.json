@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "properties": {
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4096
+    },
+    "sum": {
+      "type": "number"
+    },
+    "mean": {
+      "type": "number"
+    },
+    "median": {
+      "type": "number"
+    },
+    "min": {
+      "type": "number"
+    },
+    "max": {
+      "type": "number"
+    },
+    "variance": {
+      "type": "number"
+    },
+    "stddev": {
+      "type": "number"
+    },
+    "percentiles": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 101
+    }
+  },
+  "required": [
+    "count",
+    "sum",
+    "mean",
+    "median",
+    "min",
+    "max",
+    "variance",
+    "stddev",
+    "percentiles"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65536
+    },
+    "characters": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65536
+    },
+    "words": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 65536
+    }
+  },
+  "required": [
+    "bytes",
+    "characters",
+    "words"
+  ],
+  "additionalProperties": false
+}

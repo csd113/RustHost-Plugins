@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "maxLength": 65536
+    },
+    "case": {
+      "type": "string",
+      "enum": [
+        "upper",
+        "lower"
+      ]
+    }
+  },
+  "required": [
+    "text",
+    "case"
+  ],
+  "additionalProperties": false
+}

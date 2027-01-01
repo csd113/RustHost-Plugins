@@ -11,6 +11,9 @@ license = "MIT"
 repository = "https://github.com/csd113/RustHost-Plugins"
 publish = false
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 base64 = "0.23.1"
 blake3 = { version = "1.8.9", features = ["pure"] }
@@ -30,6 +33,9 @@ unicode-normalization = "0.1.26"
 uuid = { version = "1.30.1", default-features = false }
 zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zune-png = { version = "0.5.4", default-features = false, features = ["std"] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "wasi"))'.dependencies]
+rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "42a095bd52fe70e50c4fbee92ea3d3578c59cbc5", version = "0.1.0", default-features = false }
 
 [profile.release]
 trim-paths = "object"

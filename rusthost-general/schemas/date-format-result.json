@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "date": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 10
+    },
+    "weekday": {
+      "type": "string",
+      "enum": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ]
+    },
+    "timestamp": {
+      "type": "string",
+      "maxLength": 35
+    },
+    "unix_seconds": {
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Either date and weekday, or timestamp and unix_seconds"
+}

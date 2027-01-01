@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "algorithm": {
+      "type": "string",
+      "enum": [
+        "sha256",
+        "blake3",
+        "crc32"
+      ]
+    },
+    "input": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "base64": {
+          "type": "string",
+          "maxLength": 65536
+        }
+      },
+      "additionalProperties": false,
+      "description": "Exactly one of text or base64"
+    }
+  },
+  "required": [
+    "algorithm",
+    "input"
+  ],
+  "additionalProperties": false
+}

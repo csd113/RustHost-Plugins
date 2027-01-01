@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "svg": {
+      "type": "string",
+      "maxLength": 524288
+    },
+    "base64": {
+      "type": "string",
+      "maxLength": 524288
+    }
+  },
+  "additionalProperties": false,
+  "description": "Exactly one of svg (SVG) or base64 (PNG), according to format"
+}

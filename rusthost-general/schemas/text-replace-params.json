@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "maxLength": 65536
+    },
+    "find": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536
+    },
+    "replacement": {
+      "type": "string",
+      "maxLength": 65536
+    }
+  },
+  "required": [
+    "text",
+    "find",
+    "replacement"
+  ],
+  "additionalProperties": false
+}

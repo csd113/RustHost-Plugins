@@ -1,0 +1,279 @@
+format = 1
+id = "rusthost-general"
+name = "General"
+version = "0.1.0"
+description = "Portable validation, data conversion, text, computation, hashing, randomness and ZIP operations"
+license = "MIT"
+homepage = "https://github.com/csd113/RustHost-Plugins"
+issues = "https://github.com/csd113/RustHost-Plugins/issues"
+
+[compatibility]
+protocol = [1]
+
+[component]
+module = "bin/rusthost_general.wasm"
+interface = "rusthost:plugin@1.0.0"
+
+[limits]
+max_job_output = { default = "4 MiB" }
+
+[[host]]
+capability = "secure-random"
+required = false
+reason = "Generate random bytes, unbiased integers and UUIDs using operating system entropy"
+
+[[operations]]
+id = "rusthost-general.validate"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Validate JSON against a bounded schema"
+permission = "Read a supplied schema and instance and return masked validation errors"
+params = "schemas/validate-params.json"
+result = "schemas/validate-result.json"
+
+[[operations]]
+id = "rusthost-general.table-parse"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Read CSV or TSV records"
+permission = "Read delimited text and return column names and string records"
+params = "schemas/table-parse-params.json"
+result = "schemas/table-parse-result.json"
+
+[[operations]]
+id = "rusthost-general.table-write"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Write CSV or TSV records"
+permission = "Serialize the supplied string records in the specified column order"
+params = "schemas/table-write-params.json"
+result = "schemas/text-result.json"
+
+[[operations]]
+id = "rusthost-general.qr"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Generate a QR code"
+permission = "Encode the supplied text as an SVG or PNG symbol"
+params = "schemas/qr-params.json"
+result = "schemas/qr-result.json"
+
+[[operations]]
+id = "rusthost-general.text-count"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Count text"
+permission = "Count bytes, Unicode characters and words in supplied text"
+params = "schemas/text.json"
+result = "schemas/text-count-result.json"
+
+[[operations]]
+id = "rusthost-general.text-case"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Change case"
+permission = "Convert supplied text to Unicode lowercase or uppercase"
+params = "schemas/text-case-params.json"
+result = "schemas/text-result.json"
+
+[[operations]]
+id = "rusthost-general.text-slug"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Generate a slug"
+permission = "Normalize supplied text and join alphanumeric runs with hyphens"
+params = "schemas/text.json"
+result = "schemas/text-result.json"
+
+[[operations]]
+id = "rusthost-general.text-normalize"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Normalize Unicode"
+permission = "Apply the requested Unicode normalization form to supplied text"
+params = "schemas/text-normalize-params.json"
+result = "schemas/text-result.json"
+
+[[operations]]
+id = "rusthost-general.text-replace"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Replace literal text"
+permission = "Replace occurrences of a literal string within supplied text"
+params = "schemas/text-replace-params.json"
+result = "schemas/text-result.json"
+
+[[operations]]
+id = "rusthost-general.text-clean"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Clean whitespace"
+permission = "Trim and collapse whitespace in supplied text"
+params = "schemas/text.json"
+result = "schemas/text-result.json"
+
+[[operations]]
+id = "rusthost-general.calculate"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Perform arithmetic"
+permission = "Apply one arithmetic operation to two supplied numbers"
+params = "schemas/calculate-params.json"
+result = "schemas/number.json"
+
+[[operations]]
+id = "rusthost-general.convert-unit"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Convert measurements"
+permission = "Convert a supplied measurement between compatible units"
+params = "schemas/convert-unit-params.json"
+result = "schemas/number.json"
+
+[[operations]]
+id = "rusthost-general.statistics"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Summarize a numeric series"
+permission = "Compute summary statistics and requested percentiles from supplied numbers"
+params = "schemas/statistics-params.json"
+result = "schemas/statistics-result.json"
+
+[[operations]]
+id = "rusthost-general.format-parse"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Read YAML or TOML"
+permission = "Parse a supplied document into JSON data"
+params = "schemas/format-parse-params.json"
+result = "schemas/format-parse-result.json"
+
+[[operations]]
+id = "rusthost-general.format-write"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Write YAML or TOML"
+permission = "Serialize supplied JSON data as a compatible document"
+params = "schemas/format-write-params.json"
+result = "schemas/text.json"
+
+[[operations]]
+id = "rusthost-general.date-format"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Format a date or timestamp"
+permission = "Read a supplied date or timestamp and apply a fixed offset if requested"
+params = "schemas/date-format-params.json"
+result = "schemas/date-format-result.json"
+
+[[operations]]
+id = "rusthost-general.date-difference"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Compute elapsed time"
+permission = "Subtract two supplied dates or two timestamps"
+params = "schemas/date-difference-params.json"
+result = "schemas/date-difference-result.json"
+
+[[operations]]
+id = "rusthost-general.hash"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Calculate a content digest"
+permission = "Compute SHA-256, BLAKE3 or CRC32 over supplied text or bytes"
+params = "schemas/hash-params.json"
+result = "schemas/hash-result.json"
+
+[[operations]]
+id = "rusthost-general.random-bytes"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Generate secure bytes"
+permission = "Use host secure randomness to return up to 4096 bytes as base64"
+params = "schemas/random-bytes-params.json"
+result = "schemas/random-bytes-result.json"
+
+[[operations]]
+id = "rusthost-general.random-integer"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Draw a secure random integer"
+permission = "Use host secure randomness to sample an inclusive signed 32-bit range"
+params = "schemas/random-integer-params.json"
+result = "schemas/random-integer-result.json"
+
+[[operations]]
+id = "rusthost-general.random-uuid"
+since = "0.1.0"
+kind = "request"
+callers = ["app"]
+summary = "Generate a UUID v4"
+permission = "Use host secure randomness to generate a version 4 UUID"
+params = "schemas/empty.json"
+result = "schemas/random-uuid-result.json"
+
+[[operations]]
+id = "rusthost-general.hash-file"
+since = "0.1.0"
+kind = "job"
+callers = ["app"]
+summary = "Hash a private file"
+permission = "Read one approved file up to 4 MiB and return its content digest"
+params = "schemas/hash-file-params.json"
+result = "schemas/hash-result.json"
+inputs = [{ slot = "source", media = ["application/octet-stream", "text/plain", "text/csv", "text/tab-separated-values", "application/json", "application/zip", "application/pdf", "image/png", "image/jpeg", "image/webp"] }]
+
+[[operations]]
+id = "rusthost-general.archive-inspect"
+since = "0.1.0"
+kind = "job"
+callers = ["app"]
+summary = "Inspect a ZIP directory"
+permission = "Read one approved ZIP and return member names, sizes and directory flags"
+params = "schemas/empty.json"
+result = "schemas/archive-inspect-result.json"
+inputs = [{ slot = "archive", media = ["application/zip", "application/octet-stream"] }]
+
+[[operations]]
+id = "rusthost-general.archive-create"
+since = "0.1.0"
+kind = "job"
+callers = ["app"]
+summary = "Create a stored ZIP"
+permission = "Read up to 64 approved files and write one ZIP with the supplied member names"
+params = "schemas/names.json"
+result = "schemas/names.json"
+inputs = [{ slot = "source", media = ["application/octet-stream", "text/plain", "text/csv", "text/tab-separated-values", "application/json", "application/zip", "application/pdf", "image/png", "image/jpeg", "image/webp"], min = 1, max = 64 }]
+outputs = [{ slot = "archive", media = ["application/zip"] }]
+
+[[operations]]
+id = "rusthost-general.archive-extract"
+since = "0.1.0"
+kind = "job"
+callers = ["app"]
+summary = "Extract selected ZIP members"
+permission = "Read one approved ZIP and write only the named regular files in selection order"
+params = "schemas/names.json"
+result = "schemas/names.json"
+inputs = [{ slot = "archive", media = ["application/zip", "application/octet-stream"] }]
+outputs = [{ slot = "file", media = ["application/octet-stream"], min = 1, max = 64 }]

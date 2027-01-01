@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "enum": [
+        "yaml",
+        "toml"
+      ]
+    },
+    "value_json": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536,
+      "description": "Value to serialize as JSON text"
+    }
+  },
+  "required": [
+    "format",
+    "value_json"
+  ],
+  "additionalProperties": false
+}

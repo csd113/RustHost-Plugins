@@ -1,0 +1,2 @@
+[notes]
+"rusthost-general 0.1.0" = "Portable WASI component with 21 immediate requests and four file jobs. Validate and convert data, generate QR codes, process text, compute statistics, convert units and dates, hash content and handle ZIPs. Random operations need the secure-random grant."

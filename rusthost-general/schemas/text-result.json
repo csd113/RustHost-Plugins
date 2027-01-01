@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "maxLength": 524288
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "days": {
+      "type": "integer"
+    },
+    "seconds": {
+      "type": "integer"
+    },
+    "nanoseconds": {
+      "type": "integer",
+      "minimum": -999999999,
+      "maximum": 999999999
+    }
+  },
+  "additionalProperties": false,
+  "description": "Either days, or seconds and nanoseconds"
+}

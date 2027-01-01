@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "base64": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 5464
+    }
+  },
+  "required": [
+    "base64"
+  ],
+  "additionalProperties": false
+}

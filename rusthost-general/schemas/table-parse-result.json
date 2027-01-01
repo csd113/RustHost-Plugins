@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "columns": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "minItems": 1,
+      "maxItems": 64
+    },
+    "rows_json": {
+      "type": "string",
+      "maxLength": 524288,
+      "description": "JSON array of objects with string cells"
+    }
+  },
+  "required": [
+    "columns",
+    "rows_json"
+  ],
+  "additionalProperties": false
+}

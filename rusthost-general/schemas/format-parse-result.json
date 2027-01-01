@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "value_json": {
+      "type": "string",
+      "maxLength": 524288,
+      "description": "Parsed value as JSON text"
+    }
+  },
+  "required": [
+    "value_json"
+  ],
+  "additionalProperties": false
+}

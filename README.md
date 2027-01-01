@@ -1,22 +1,12 @@
 # RustHost-Plugins
 
-Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Each owns its dependencies independently of the RustHost core. Installable plugins currently use native executables.
+Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Each owns its dependencies independently of the RustHost core. General uses a portable WebAssembly component. The other installable plugins use native executables.
 
-> **In development.** Arti, Backup, Image, Transcode, Search and Documents are available for local testing. General has a WASM operation library pending engine support. The other plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
+> **In development.** Arti, Backup, Image, Transcode, Search, Documents and General are available for local testing. The other plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
 
-## Future compatibility: portable WebAssembly plugins
+## Portable WebAssembly plugins
 
-The current `.rhp` format distributes native executables built for each OS and CPU. A future RustHost engine capability is to run portable WebAssembly component plugins from a single `.rhp` package across compatible platforms. This is not supported by the current engine or installer yet. Native plugins will continue to be supported.
-
-**Limitations of the proposed WASM plugin model:**
-
-- Components must implement a dedicated versioned RustHost plugin interface; ordinary browser Wasm, arbitrary native binaries and RHA application handlers are not interchangeable with plugins.
-- OS resources are available only through explicitly provided and granted host capabilities. Direct filesystem, raw sockets, device access, native libraries, child processes and OS-specific APIs are not automatically available. Features needing unsupported capabilities must remain native.
-- Resource limits, cancellation and lifecycle remain engine-controlled. WASM has execution, memory and host-call overhead; large data transfers, intensive media conversion or native-library integrations may be better served by native plugins.
-- Language toolchains and dependencies must target the supported component ABI. Interpreted language runtimes bundled into a component can increase package size and memory use. Portability does not imply every dependency or every OS feature works.
-- One portable package is the goal only for verified compatible engine versions and platforms; platform-specific assets or capabilities may still require separate builds. Existing native packages and independently versioned releases remain valid.
-
-Good initial candidates are text transformation, Markdown, bounded document processing and pure computation. Prefer native implementations when a plugin needs specialized OS integration, hardware, dependencies that cannot target WASM or proven native performance. Do not migrate existing plugins solely to make them portable.
+[General](rusthost-general/README.md) uses one `wasm32-wasip2` package with the [RustHost 1.0 plugin interface](https://github.com/csd113/RustHost/blob/42a095bd52fe70e50c4fbee92ea3d3578c59cbc5/docs/rhp-agent-guide.md). Compatible engines run the component under memory, time and host-call limits. File access uses approved job slots and secure randomness needs a host grant. Native plugins retain platform-specific packages for system integration and specialized workloads.
 
 ## Plugins
 
@@ -33,7 +23,7 @@ Good initial candidates are text transformation, Markdown, bounded document proc
 | [rusthost-arti](rusthost-arti/README.md) | Tor onion-service hosting via Arti | [#9](https://github.com/csd113/RustHost-Plugins/issues/9) | Implemented |
 | [rusthost-search](rusthost-search/README.md) | Private full-text search for applications | [#10](https://github.com/csd113/RustHost-Plugins/issues/10) | Implemented |
 | [rusthost-documents](rusthost-documents/README.md) | Safe Markdown previews, PDF to Markdown, page previews, text extraction and PDF creation | [#11](https://github.com/csd113/RustHost-Plugins/issues/11) | Implemented |
-| [rusthost-general](rusthost-general/README.md) | Portable validation, data, text and computation utilities | [#25](https://github.com/csd113/RustHost-Plugins/issues/25) | WASM library only, pending plugin ABI |
+| [rusthost-general](rusthost-general/README.md) | Portable validation, data, text and computation utilities | [#25](https://github.com/csd113/RustHost-Plugins/issues/25) | Portable WASM 0.1.0, Apple Silicon trial |
 
 ## What stays in RustHost
 
@@ -41,13 +31,13 @@ Static hosting, HTTP/HTTPS serving, SQLite, the standard application runtime and
 
 [Arti](rusthost-arti/README.md) provides [opt-in Tor hosting](https://github.com/csd113/RustHost/issues/68). [Image](rusthost-image/README.md) uses pure-Rust codecs. [Transcode](rusthost-transcode/README.md) embeds OxideAV. [Search](rusthost-search/README.md) embeds Tantivy. [Documents](rusthost-documents/README.md) uses pure-Rust PDF libraries. FFmpeg and ffprobe are development references only.
 
-The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/docs/architecture/application-and-plugin-platform.md). All six native implementations use package format 1 and protocol 1.
+For native plugins, the SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/docs/architecture/application-and-plugin-platform.md). All six native implementations use package format 1 and protocol 1.
 
 ## Installing and updating one plugin
 
 The current package versions are Arti 0.1.2, Backup 0.1.0, Image 0.1.0 and Transcode 0.1.0. Search 0.1.0 and Documents 0.1.0 are not configured for release yet. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. These five targets are configured for independent releases of Arti, Backup, Image and Transcode. The latest stable immutable GitHub release carries the catalogue for all plugins. Until the first publication, use the plugin READMEs for local testing.
 
-RustHost selects compatible stable versions by plugin ID, protocol and exact native target. For example, to review and install Image and later request an update for Image alone, run these commands on the intended instance.
+RustHost selects compatible stable versions by plugin ID, protocol and either an exact native target or a supported component target. For example, to review and install Image and later request an update for Image alone, run these commands on the intended instance.
 
 ```sh
 rusthost-engine source list

@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "properties": {
+    "start": {
+      "type": "string",
+      "maxLength": 65536
+    },
+    "end": {
+      "type": "string",
+      "maxLength": 65536
+    }
+  },
+  "required": [
+    "start",
+    "end"
+  ],
+  "additionalProperties": false
+}

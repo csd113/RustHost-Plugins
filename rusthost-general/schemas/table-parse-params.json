@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "enum": [
+        "csv",
+        "tsv"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 65536
+    }
+  },
+  "required": [
+    "format",
+    "text"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "properties": {
+    "valid": {
+      "type": "boolean"
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 524288
+          },
+          "schema_path": {
+            "type": "string",
+            "maxLength": 524288
+          },
+          "keyword": {
+            "type": "string",
+            "maxLength": 524288
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 524288
+          }
+        },
+        "required": [
+          "path",
+          "schema_path",
+          "keyword",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 16
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "valid",
+    "errors",
+    "truncated"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "op": {
+      "type": "string",
+      "enum": [
+        "add",
+        "subtract",
+        "multiply",
+        "divide",
+        "remainder"
+      ]
+    },
+    "left": {
+      "type": "number"
+    },
+    "right": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "op",
+    "left",
+    "right"
+  ],
+  "additionalProperties": false
+}

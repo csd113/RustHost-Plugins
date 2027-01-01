@@ -1,0 +1,17 @@
+{
+  "type": "object",
+  "properties": {
+    "algorithm": {
+      "type": "string",
+      "enum": [
+        "sha256",
+        "blake3",
+        "crc32"
+      ]
+    }
+  },
+  "required": [
+    "algorithm"
+  ],
+  "additionalProperties": false
+}

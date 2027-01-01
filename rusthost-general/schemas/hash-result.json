@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "hex": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 64
+    }
+  },
+  "required": [
+    "hex"
+  ],
+  "additionalProperties": false
+}

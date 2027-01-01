@@ -1,44 +1,72 @@
 # rusthost-general
 
-General provides bounded, in-memory operations for RustHost apps. All operations below belong to the initial **0.1.0** library for [issue #25](https://github.com/csd113/RustHost-Plugins/issues/25). The Rust library builds for `wasm32-wasip2`. There is no native plugin, external command, network access, ambient file access, persistent state, telemetry or operator setting.
+General 0.1.0 provides 21 immediate requests and four queued file jobs for RustHost applications. The [manifest](plugin.toml) registers every operation at **0.1.0** for app callers only. All use package format 1, protocol 1 and the [`rusthost:plugin@1.0.0` component interface](https://github.com/csd113/RustHost/blob/42a095bd52fe70e50c4fbee92ea3d3578c59cbc5/wit/plugin/plugin.wit). Use the same `wasm32-wasip2` archive on compatible engines. The [engine and guest SDK revision](https://github.com/csd113/RustHost/tree/42a095bd52fe70e50c4fbee92ea3d3578c59cbc5) is pinned below. Apple Silicon is the initial validation platform. Windows and Linux execution remain unverified.
 
-## Installation status
+## Build and install
 
-**No RustHost version can install this library as a plugin yet.** At the repository SDK pin [58875c4](https://github.com/csd113/RustHost/tree/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c) and engine alpha [24125b3](https://github.com/csd113/RustHost/tree/24125b3febeba8637e3d052038a05e070b2e2557), the [plugin SDK](https://github.com/csd113/RustHost/blob/24125b3febeba8637e3d052038a05e070b2e2557/crates/rusthost-plugin/README.md) requires a process. The [package reader](https://github.com/csd113/RustHost/blob/24125b3febeba8637e3d052038a05e070b2e2557/crates/rusthost-package/src/target.rs) checks native executable headers. The [WIT worlds](https://github.com/csd113/RustHost/blob/24125b3febeba8637e3d052038a05e070b2e2557/wit/app.wit) are for applications.
+From the repository root with Rust 1.101.0 and the WASI Preview 2 target installed, build both tools from the SDK revision. The two `cargo install` commands place local tools under the workspace target directory.
 
-The engine must define the plugin world, portable package target, validation and loader, including grants, cancellation, execution limits, file slots and secure entropy. Until then there is no plugin manifest, install command, portable `.rhp`, checksum or successful RHA call. Never install a test component or the library as a plugin. The [Playground](https://github.com/csd113/RustHost-Apps/tree/main/apps/playground) lives in RustHost-Apps and does not register General yet.
+```sh
+rev=42a095bd52fe70e50c4fbee92ea3d3578c59cbc5
+repo=https://github.com/csd113/RustHost
+cargo install --locked --git "$repo" --rev "$rev" --root target/general-tools --features pack rusthost-package
+cargo install --locked --git "$repo" --rev "$rev" --root target/general-tools rusthost
+export PATH="$PWD/target/general-tools/bin:$PATH"
+cargo build --locked --manifest-path rusthost-general/Cargo.toml --target wasm32-wasip2 --release
+rusthost-pack plugin --manifest rusthost-general/plugin.toml \
+  --binary target/wasm32-wasip2/release/rusthost_general.wasm \
+  --target wasm32-wasip2 --out target/general-dist
+pkg=target/general-dist/rusthost-general-0.1.0-wasm32-wasip2.rhp
+rusthost-pack inspect "$pkg"
+rusthost-engine package validate "$pkg"
+shasum -a 256 "$pkg"
+```
 
-## Calling convention and permissions
+Compare the SHA-256 of the complete archive with a trusted copy. The tool's internal content digest covers `package.sums`. Review the unsigned origin, permissions, limits and [third-party notices](licenses/THIRD-PARTY.txt). Set `trial` to the data directory of a disposable test instance. Use the following commands only for a trusted local build. Installation enables the component by default. Add `--without secure-random` to decline entropy. In authenticated web administration, use **Plugins** to review grants, adjust budgets or disable the provider.
 
-For development, `rusthost_general::request(operation, args_json)` returns a JSON string or a typed `Error`. The following examples show the **intended** calls using the existing app API. The engine must first support the provider. Declare just the IDs the app uses, obtain operator approval and handle unavailable operations.
+```sh
+rusthost-engine --data-dir "$trial" plugin install "$pkg" --trust-unverified
+rusthost-engine --data-dir "$trial" plugin show rusthost-general
+# For an already deployed app that declared General as optional
+rusthost-engine --data-dir "$trial" app approve --with plugin:rusthost-general
+```
+
+## Calling from an RHA
+
+Use the [app bindings](https://github.com/csd113/RustHost/blob/42a095bd52fe70e50c4fbee92ea3d3578c59cbc5/docs/rha-agent-guide.md#optional-plugins-and-jobs). Declare only the operations needed in `app.toml`, review their permissions with the operator and check the visitor's rights before dispatch. For example, a text counter and ZIP download feature could request
 
 ```toml
 [[plugins]]
 id = "rusthost-general"
 version = "^0.1"
-operations = ["rusthost-general.text-count"]
+operations = ["rusthost-general.text-count", "rusthost-general.archive-extract"]
 required = false
-reason = "Count words and characters in the submitted text"
+reason = "Count words and extract selected items from a private ZIP"
+
+[[capabilities]]
+name = "files"
+required = true
+reason = "Read the submitted ZIP and deliver selected files to its owner"
 ```
 
 ```rust
-let result = jobs::call("rusthost-general.text-count", r#"{"text":"Hi 🦀"}"#);
-// On success, parse the JSON string. On failure, handle the host's error code.
+let result = jobs::call("rusthost-general.text-count", r#"{"text":"Hi 🦀"}"#)?;
+let counts: serde_json::Value = serde_json::from_str(&result)?;
 ```
 
-Each request table row gives both arguments to `jobs::call`. Send the second argument as UTF-8 JSON text. All requests require approval for that exact operation. The random group also requires secure host randomness. No request reads a file. The file operations below require explicit input and output grants.
+Each request table row gives both arguments to `jobs::call`. The grant permits processing only the supplied data for that operation. Requests have no file access. Only the three random operations need the optional `secure-random` host service.
 
-- Up to 64 KiB of arguments and 512 KiB of serialized output per request. Send a JSON object with the named fields. Unknown fields, wrong types and malformed input fail. Use unique object keys. Nested JSON maps follow Serde's last-value behavior on duplicates.
-- The library reports `UnknownOperation`, `Invalid(message)`, `Limit` or `EntropyUnavailable`. A valid schema with a nonmatching instance returns an ordinary validation result. Host error mapping awaits the component contract.
-- With General absent, the Apple Silicon engine 2.0.0-alpha.1 CLI returned `not-installed`. Approving a test app with the optional declaration above omitted the unavailable grant. Its `jobs.call` returned `not-approved`, which the app mapped to HTTP 503. Treat that code as a missing grant, never as proof that a plugin is installed.
+- Send one UTF-8 JSON object with unique field names. Arguments have a 64 KiB compact limit. Results have a 512 KiB serialized limit. Unknown fields, wrong types and malformed JSON fail.
+- The engine accepts only closed schemas. For dynamic data, serialize the indicated value once into a `*_json` string, then serialize the whole object. Parse those result strings once. Escaping counts against the outer limits. The Rust library keeps its existing `schema`, `instance`, `rows` and `value` fields as actual JSON. Both representations must fit.
+- The [schemas](schemas) describe the wire fields. General checks cross-field constraints and byte limits, including alternatives that the engine schema subset cannot express. Treat returned user data as untrusted when rendering or exporting it.
 
 ## Validation and tabular data
 
 | Operation | JSON argument example | Result |
 | --- | --- | --- |
-| `rusthost-general.validate` | `{"schema":{"type":"object","required":["id"],"properties":{"id":{"type":"integer"}}},"instance":{"id":"a"}}` | `valid`, `errors` and `truncated`. Each error has `path`, `schema_path` (JSON Pointers), `keyword` and masked `message`. |
-| `rusthost-general.table-parse` | `{"format":"csv","text":"id,name\n01,Ada\n"}` | `{"columns":["id","name"],"rows":[{"id":"01","name":"Ada"}]}` |
-| `rusthost-general.table-write` | `{"format":"tsv","columns":["id","name"],"rows":[{"id":"01","name":"Ada"}]}` | `{"text":"id\tname\n01\tAda\n"}` |
+| `rusthost-general.validate` | `{"schema_json":"{\"type\":\"object\",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"integer\"}}}","instance_json":"{\"id\":\"a\"}"}` | `valid`, `errors` and `truncated`. Each error has `path`, `schema_path` (JSON Pointers), `keyword` and masked `message`. |
+| `rusthost-general.table-parse` | `{"format":"csv","text":"id,name\n01,Ada\n"}` | `{"columns":["id","name"],"rows_json":"[{\"id\":\"01\",\"name\":\"Ada\"}]"}` |
+| `rusthost-general.table-write` | `{"format":"tsv","columns":["id","name"],"rows_json":"[{\"id\":\"01\",\"name\":\"Ada\"}]"}` | `{"text":"id\tname\n01\tAda\n"}` |
 
 Validation uses the `jsonschema` Draft 2020-12 validator. Supported schemas are booleans or objects with `type`, `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `minProperties`, `maxProperties`, `required`, `properties`, `additionalProperties` and `items`. Other keywords, including references and patterns, fail. File and HTTP resolution are disabled. Limits are 8 KiB of compact schema, 16 errors and 8,192 nodes at depth 16 per tree. Paths and messages may include field names. Keep them private.
 
@@ -89,12 +117,12 @@ Statistics accept 1–4,096 observations. The default `population` divides squar
 
 | Operation | JSON argument example | Result |
 | --- | --- | --- |
-| `rusthost-general.format-parse` | `{"format":"yaml","text":"enabled: true\n"}` | `{"value":{"enabled":true}}` |
-| `rusthost-general.format-write` | `{"format":"toml","value":{"enabled":true}}` | `{"text":"enabled = true\n"}` |
+| `rusthost-general.format-parse` | `{"format":"yaml","text":"enabled: true\n"}` | `{"value_json":"{\"enabled\":true}"}` |
+| `rusthost-general.format-write` | `{"format":"toml","value_json":"{\"enabled\":true}"}` | `{"text":"enabled = true\n"}` |
 | `rusthost-general.date-format` | `{"value":"2024-03-01T00:15:00+01:00","offset_minutes":0}` | `{"timestamp":"2024-02-29T23:15:00Z","unix_seconds":1709248500}` |
 | `rusthost-general.date-difference` | `{"start":"2024-02-28","end":"2024-03-01"}` | `{"days":2}` |
 
-Both format operations accept `yaml` or `toml`. Convert through the returned JSON value. Limit trees to 8,192 nodes and depth 16, and emitted documents to 64 KiB. Use string keys, JSON-compatible integers and finite binary64 fractions. Numeric parsing can round. Quote exact decimal values and large identifiers. Key order, comments, textual number spelling and layout are discarded. The writer reads its own result back and rejects changes to the JSON value.
+Both format operations accept `yaml` or `toml`. Pass the returned `value_json` string unchanged to the writer. Limit trees to 8,192 nodes and depth 16, and emitted documents to 64 KiB. Use string keys, JSON-compatible integers and finite binary64 fractions. Numeric parsing can round. Quote exact decimal values and large identifiers. Key order, comments, textual number spelling and layout are discarded. The writer reads its own result back and rejects changes to the JSON value.
 
 - YAML uses a single document with Serde Saphyr scalar rules. Keys deserialize as strings. Anchors, aliases, merges, duplicate keys, unsupported tags and non-finite numbers fail. No include resolver or property expansion is enabled.
 - TOML requires a table root. Nulls, unsupported numbers and typed dates or times cannot round-trip. Use quoted date strings instead.
@@ -112,36 +140,59 @@ Use strict `YYYY-MM-DD` dates or RFC 3339 timestamps with T, an explicit offset 
 
 For `sha256`, `blake3` or `crc32`, supply exactly one of `{"text":"abc"}` (UTF-8) and `{"base64":"YWJj"}` (raw bytes). Digests use 64 lowercase hex digits, CRC32 uses eight. These deterministic content checks do not authenticate users or store passwords. All base64 in this API uses the standard padded alphabet without line breaks.
 
-On WASI Preview 2, `getrandom` calls `wasi:random/random`. Only a host backed by secure OS entropy is acceptable. Random operations do not accept deterministic seeds. There is no predictable fallback. Integer rejection sampling discards incomplete residue blocks and fails after 16 unsuccessful draws. The UUID builder sets version and variant bits. Reported entropy failures return `EntropyUnavailable`. A missing WASI import prevents instantiation and a host trap aborts execution. RustHost must surface those failures. Wasmtime testing alone does not establish RustHost's entropy policy.
+On WASI Preview 2, `getrandom` calls `wasi:random/random`. RustHost supplies OS-backed entropy. There is no caller-provided seed or predictable fallback. Integer rejection sampling discards incomplete residue blocks and fails after 16 unsuccessful draws. The UUID builder sets the version and variant bits.
 
-## File operations pending host slots
+## File jobs
 
-These four operations have in-memory Rust implementations. The examples show intended `jobs.start` arguments using symbolic app file IDs and proposed slots. Output delivery, slot registration and cancellation require the upstream binding. Never pass paths in place of file IDs.
+Call `jobs::start(operation, args_json, &inputs, None)` with the first three columns below. Each job needs the exact operation grant and private app files. An input is a `jobs::Input` with a slot and an authorized file ID. Repeat a slot for multiple distinct files in order. Never pass a path. Files below are additional to the JSON result.
 
-| Operation | JSON arguments | Granted input slots | Output |
+| Operation | JSON arguments | Input slots | JSON result and output slots |
 | --- | --- | --- | --- |
-| `rusthost-general.archive-inspect` | `{}` | `archive=zip_id` | `archive::inspect` returns entries with `name`, `size` in bytes and `directory`. Metadata only. |
-| `rusthost-general.archive-create` | `{"names":["docs/a.txt"]}` | `input-0=text_id` | `archive::create` returns one stored ZIP for the `archive` output. |
-| `rusthost-general.archive-extract` | `{"names":["docs/a.txt"]}` | `archive=zip_id` | `archive::extract` returns only the selected regular files in order, starting at `output-0`. |
-| `rusthost-general.hash-file` | `{"algorithm":"sha256"}` | `source=file_id` | `digest` returns lowercase hex for up to 4 MiB, using the same algorithms as `hash`. |
+| `rusthost-general.hash-file` | `{"algorithm":"sha256"}` | One `source` up to 4 MiB | `{"hex":"…"}` using the same algorithms as `hash`. No output file. |
+| `rusthost-general.archive-inspect` | `{}` | One `archive` | `{"entries":[{"name":"a.txt","size":3,"directory":false}]}` with sizes in bytes. Metadata only. |
+| `rusthost-general.archive-create` | `{"names":["a.txt","b.txt"]}` | 1–64 `source` files, one per name | Echoes `names` in order. One `archive` output of type `application/zip`. |
+| `rusthost-general.archive-extract` | `{"names":["b.txt","a.txt"]}` | One `archive` | Echoes 1–64 distinct names. One `file` output per selection in that order, each `application/octet-stream`. |
+
+`archive` accepts `application/zip` and `application/octet-stream`. The `source` slot accepts both plus `text/plain`, `text/csv`, `text/tab-separated-values`, `application/json`, `application/pdf`, `image/png`, `image/jpeg` and `image/webp`. File labels do not prove content. The broker verifies grants, media and counts. Each file handle is consumed once.
 
 ```rust
 let inputs = [jobs::Input { slot: "archive".into(), file: zip_id }];
-let result = jobs::start("rusthost-general.archive-extract",
-    r#"{"names":["docs/a.txt"]}"#, &inputs, None);
+let job = jobs::start("rusthost-general.archive-extract",
+    r#"{"names":["b.txt","a.txt"]}"#, &inputs, None)?;
+// Store job against the owner. In a later authorized request
+let status = jobs::status(&job)?;
+if matches!(status.state, jobs::State::Succeeded) {
+    // Check result_json and match each output by order, slot, media_type and size.
+    // Store output.file against that owner before allowing downloads.
+}
 ```
+
+Handle admission errors immediately. Poll queued or running work at modest intervals and display `status.progress` when present. Call `jobs::cancel(&job)?` to request cancellation and check the terminal state. General polls at stage boundaries and between transfers. RustHost also interrupts execution and publishes files only after successful validation. Failed or cancelled jobs have no usable outputs.
 
 ZIP supports single-disk, comment-free classic archives with stored or deflated content. Limits are 64 entries, 64 KiB central directory, 2 MiB plus 64 KiB archive size, 1 MiB per file, 2 MiB total expanded and 100:1 expansion per entry. No recursive unpacking. Names use at most eight slash-separated parts, 64 bytes per part and 200 bytes overall. Use ASCII letters, digits, underscores, periods, spaces and hyphens. Empty parts, traversal, trailing periods, leading or trailing spaces, reserved device names, absolute paths, backslashes, case-insensitive collisions, links, encryption and conflicting headers fail. Extraction checks actual lengths and CRCs. Unsafe archives or incomplete selections return no files.
 
-## Local checks on a Mac
+## Limits and troubleshooting
 
-Use the pinned Rust toolchain with `wasm32-wasip2` installed and a trusted Wasmtime CLI (tested with 48.0.12). From the repository root run
+Each invocation gets a fresh instance with at most 64 MiB of guest memory, 4,096 host calls and 64 KiB of entropy. Inputs and outputs each have an aggregate 4 MiB file budget. The ZIP limits above are tighter. Entire files must fit in memory. Lower operator budgets and RHA deadlines take precedence. There are no plugin settings, persistent state, network connections, ambient filesystem access, shell, scripts, native fallback or telemetry.
+
+Check the immediate error code and, for a started job, its terminal state and `status.error`. Keep arguments, output, filenames and entropy out of logs.
+
+| Code | Handling |
+| --- | --- |
+| `invalid-arguments` | Check schemas, embedded JSON, choices, file grants and semantic constraints. A valid schema with a nonmatching instance instead returns `valid: false`. |
+| `limit-exceeded` | Reduce data size, output expansion or work. Check operator limits. |
+| `not-approved` | Review the app grant and, for random calls, the entropy grant. An optional provider absent at approval also gives this code. |
+| `not-installed`, `disabled` | With an existing grant, check installation and enablement. Keep unrelated optional features available. |
+| `unavailable` | The service or OS entropy failed. Do not substitute a weaker generator. |
+| `queue-full`, `timed-out`, `cancelled` | Check job state and discard incomplete results. Retry only if appropriate. |
+| `internal`, `plugin-crashed` | Treat malformed results and guest traps as failures. Check the build, host compatibility and resource budgets. |
+
+## Local checks
+
+Run in `rusthost-general/` in addition to the locked component build and package checks above.
 
 ```sh
-cargo build --locked --manifest-path rusthost-general/Cargo.toml --target wasm32-wasip2 --release
-cargo fmt --manifest-path rusthost-general/Cargo.toml --all --check
-cargo clippy --locked --manifest-path rusthost-general/Cargo.toml --target wasm32-wasip2 --all-targets --all-features -- -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
-CARGO_TARGET_WASM32_WASIP2_RUNNER=wasmtime cargo test --locked --manifest-path rusthost-general/Cargo.toml --target wasm32-wasip2 --lib --all-features
+cargo fmt --all --check
+cargo clippy --locked --workspace --target wasm32-wasip2 --all-targets --all-features -- -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
+cargo test --locked --workspace --all-features
 ```
-
-The build produces an rlib. The test command runs a WASI test component with no preopened folders. Neither command installs a plugin. Do not infer cross-platform loading from a successful test run.

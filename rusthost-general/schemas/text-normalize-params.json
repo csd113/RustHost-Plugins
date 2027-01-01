@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "maxLength": 65536
+    },
+    "form": {
+      "type": "string",
+      "enum": [
+        "NFC",
+        "NFD",
+        "NFKC",
+        "NFKD"
+      ]
+    }
+  },
+  "required": [
+    "text",
+    "form"
+  ],
+  "additionalProperties": false
+}

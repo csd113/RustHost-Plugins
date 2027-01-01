@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "svg",
+        "png"
+      ]
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "L",
+        "M",
+        "Q",
+        "H"
+      ],
+      "default": "M"
+    },
+    "scale": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "default": 4
+    }
+  },
+  "required": [
+    "text",
+    "format"
+  ],
+  "additionalProperties": false
+}

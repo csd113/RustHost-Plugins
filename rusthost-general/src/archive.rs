@@ -7,14 +7,14 @@ use std::{
 };
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-const MAX_FILES: usize = 64;
-const FILE: u64 = 1024 * 1024;
-const TOTAL: u64 = 2 * FILE;
-const ZIP: usize = 2 * 1024 * 1024 + 65536;
+pub(super) const MAX_FILES: usize = 64;
+pub(super) const FILE: u64 = 1024 * 1024;
+pub(super) const TOTAL: u64 = 2 * FILE;
+pub(super) const ZIP: usize = 2 * 1024 * 1024 + 65536;
 const BAD: Error = Invalid("malformed or unsupported ZIP");
 const PATH: Error = Invalid("unsafe or conflicting archive name");
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Entry {
     pub name: String,
     pub size: u64,

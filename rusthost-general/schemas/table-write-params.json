@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "enum": [
+        "csv",
+        "tsv"
+      ]
+    },
+    "columns": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "minItems": 1,
+      "maxItems": 64
+    },
+    "rows_json": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 65536,
+      "description": "JSON array of up to 1024 records with string cells"
+    }
+  },
+  "required": [
+    "format",
+    "columns",
+    "rows_json"
+  ],
+  "additionalProperties": false
+}
