@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "total": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "All matching documents that the reader may see."
+    },
+    "hits": {
+      "type": "array",
+      "description": "Best match first.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "title": {
+            "type": "array",
+            "description": "The whole title in pieces. Plain text, not HTML.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": { "type": "string" },
+                "match": { "type": "boolean" }
+              },
+              "required": ["text", "match"]
+            }
+          },
+          "snippet": {
+            "type": "array",
+            "description": "The best part of the body in pieces. Plain text, not HTML.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": { "type": "string" },
+                "match": { "type": "boolean" }
+              },
+              "required": ["text", "match"]
+            }
+          }
+        },
+        "required": ["id", "title", "snippet"]
+      }
+    }
+  },
+  "required": ["total", "hits"]
+}

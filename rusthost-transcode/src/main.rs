@@ -4,6 +4,7 @@ mod audio;
 mod convert;
 mod encode;
 mod files;
+mod frame;
 mod job;
 mod media;
 mod video;
@@ -39,6 +40,9 @@ fn run() -> rusthost_plugin::Result<()> {
         })
         .job("rusthost-transcode.video", |call, Args(args)| {
             convert::video(call, args)
+        })
+        .job("rusthost-transcode.frame", |call, Args(args)| {
+            frame::extract(call, args)
         })
         .job("rusthost-transcode.audio", |call, Args(args)| {
             convert::audio(call, args)

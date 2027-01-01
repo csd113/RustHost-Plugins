@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "dropped": {
+      "type": "boolean",
+      "description": "False if there was no such index."
+    }
+  },
+  "required": ["dropped"]
+}

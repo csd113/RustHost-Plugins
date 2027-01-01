@@ -45,7 +45,7 @@ fn append_frame(job: &Job<'_>, file: &mut Pending, size: Size, ms: u32, body: &[
     head.extend([0; 6]);
     dimensions(&mut head, size)?;
     head.extend(small(ms)?);
-    // Full canvas, no blending. The GIF disposal was already performed.
+    // Full canvas, no blending. Source disposal was already performed.
     head.push(2);
     file.append(job, &head)?;
     file.append(job, body)
@@ -64,7 +64,7 @@ pub fn transparent(job: &Job<'_>, pixels: &[u8]) -> Result<bool> {
 pub struct Writer<'a> {
     pub transform: Transform,
     pub mode: Encoding,
-    pub playback: Playback,
+    pub animation: Option<Playback>,
     pub exif: Option<&'a [u8]>,
 }
 
@@ -72,7 +72,8 @@ impl Writer<'_> {
     pub fn write(&self, job: &Job<'_>, source: &crate::Source) -> Result<Converted> {
         let mut file = Pending::create(job)?;
         let size = self.transform.output;
-        let animated = self.playback.frames > 1;
+        let animated = self.animation.is_some();
+        let playback = self.animation.unwrap_or(Playback::STILL);
         let mut alpha = false;
         let mut count = 0u32;
         let mut encoded = Vec::new();
@@ -81,6 +82,10 @@ impl Writer<'_> {
         }
         source.frames(job, |canvas, ms| {
             job.check()?;
+            // Validate the rest of a preview source before publication.
+            if source.header.webp_animation.is_some() && !animated && count != 0 {
+                return Ok(());
+            }
             let pixels = self.transform.apply(job, canvas, !animated)?;
             let transparent = transparent(job, &pixels)?;
             alpha |= transparent && self.mode.format() != Output::Jpeg;
@@ -112,16 +117,11 @@ impl Writer<'_> {
             count = count.checked_add(1).ok_or_else(overflow)?;
             Ok(())
         })?;
-        if count != self.playback.frames {
+        if count != playback.frames {
             return Err(internal("wrong number of output frames"));
         }
         if animated {
-            file.patch_header(&header(
-                size,
-                self.playback.play_count,
-                alpha,
-                file.written,
-            )?)?;
+            file.patch_header(&header(size, playback.play_count, alpha, file.written)?)?;
         }
         let format = self.mode.format();
         let bytes = file.publish(job, format)?;
@@ -131,9 +131,9 @@ impl Writer<'_> {
             exif_retained: self.exif.is_some(),
             image: Details {
                 size,
-                alpha,
                 bytes,
-                playback: self.playback,
+                alpha,
+                playback,
             },
         })
     }

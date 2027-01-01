@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "max_indexes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "title": "Indexes",
+      "description": "Most indexes one application may have.",
+      "default": 16,
+      "x-unit": "indexes",
+      "x-apply": "next-job"
+    },
+    "max_documents": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000000,
+      "title": "Documents",
+      "description": "Most documents in one index.",
+      "default": 100000,
+      "x-unit": "documents",
+      "x-apply": "next-job"
+    },
+    "max_storage_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "Storage",
+      "description": "Disk space of one application's indexes at which no more documents are accepted. An update may briefly need twice as much.",
+      "default": 1073741824,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    },
+    "max_batch_documents": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000,
+      "title": "Batch size",
+      "description": "Most documents to add and remove in one job.",
+      "default": 500,
+      "x-unit": "documents",
+      "x-apply": "next-job"
+    },
+    "max_document_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "Document size",
+      "description": "Longest title and body together. RustHost also limits a whole job to 1 MiB.",
+      "default": 524288,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    },
+    "max_results": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "title": "Results per page",
+      "description": "Most results one search returns.",
+      "default": 50,
+      "x-unit": "results",
+      "x-apply": "next-job"
+    },
+    "max_result_depth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100100,
+      "title": "Paging depth",
+      "description": "How far into the results a search may page. Deep pages need more memory.",
+      "default": 1000,
+      "x-unit": "results",
+      "x-apply": "next-job"
+    }
+  },
+  "required": []
+}
