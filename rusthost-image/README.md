@@ -203,15 +203,15 @@ The [separate webpage checkpoint](https://github.com/csd113/RustHost/issues/62) 
 
 ## Build and verification
 
-Use Rust 1.101.0 and the locked workspace. From the workspace root, with `rusthost-pack` built from the same immutable revision as the SDK, the native Apple Silicon example is
+Use Rust 1.101.0 and the plugin lockfile. From the repository root, with `rusthost-pack` built from the same immutable revision as the SDK, the native Apple Silicon example is
 
 ```sh
-cargo fmt -p rusthost-image --check
-cargo check --locked -p rusthost-image --all-targets
-cargo clippy --locked -p rusthost-image --all-targets --all-features -- \
+cargo fmt --manifest-path rusthost-image/Cargo.toml --check
+cargo check --locked --manifest-path rusthost-image/Cargo.toml --all-targets
+cargo clippy --locked --manifest-path rusthost-image/Cargo.toml --all-targets --all-features -- \
   -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
-cargo test --locked -p rusthost-image --all-features
-cargo build --release --locked -p rusthost-image
+cargo test --locked --manifest-path rusthost-image/Cargo.toml --all-features
+cargo build --release --locked --manifest-path rusthost-image/Cargo.toml
 rusthost-pack plugin --manifest rusthost-image/plugin.toml \
   --binary target/release/rusthost-image --target aarch64-apple-darwin --out ./dist
 ```

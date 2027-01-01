@@ -173,11 +173,11 @@ The storage limit is checked before a job, so one job can exceed it. Merging par
 ## Build and test
 
 ```sh
-cargo fmt -p rusthost-search --check
-cargo clippy --locked -p rusthost-search --all-targets --all-features -- \
+cargo fmt --manifest-path rusthost-search/Cargo.toml --check
+cargo clippy --locked --manifest-path rusthost-search/Cargo.toml --all-targets --all-features -- \
   -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
-cargo test --locked -p rusthost-search
-cargo build --release --locked -p rusthost-search
+cargo test --locked --manifest-path rusthost-search/Cargo.toml
+cargo build --release --locked --manifest-path rusthost-search/Cargo.toml
 rusthost-pack plugin --manifest rusthost-search/plugin.toml \
   --binary target/release/rusthost-search --target aarch64-apple-darwin --out ./dist
 ```

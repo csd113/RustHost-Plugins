@@ -51,15 +51,17 @@ const schema = { type: 'object', additionalProperties: false, properties: {
   value: { type: 'integer', minimum: 1, maximum: 2, default: 1, title: 'Fixture', 'x-apply': 'restart' } } };
 const statusSchema = { type: 'object', additionalProperties: false, properties: {
   phase: { type: 'string', enum: ['ready'], title: 'Phase' } } };
-const inputs = ['Cargo.lock', '.github/scripts/targets.json'];
+const fixtureLock = text(join(root, 'Cargo.lock'));
+const inputs = ['.github/scripts/targets.json'];
 
 function prepare(id) {
   const plan = { id, version, targets: [target], notes: 'Synthetic native release.',
     ref: 'refs/tags/' + tagOf({ id, version }), commit: 'a'.repeat(40), run: '123', attempt: '1' };
-  const sdk = read('toml', text('Cargo.lock')).package.find(p => p.name === 'rusthost-package');
+  const sdk = read('toml', fixtureLock).package.find(p => p.name === 'rusthost-package');
   const revision = sdk.source.split('#')[1];
   const hash = sha256(license).slice(0, 12);
   const files = {
+    'Cargo.lock': fixtureLock,
     'catalogue.toml': `[notes]\n"${id} ${version}" = "${plan.notes}"\n`,
     'plugin.toml': manifest(id), 'README.md': 'Synthetic release tooling fixture.\n',
     'LICENSE': license + '\n', 'schemas/settings.json': JSON.stringify(schema),
@@ -122,7 +124,7 @@ function packageFailures({ plan, receipt }) {
   const wrong = target.startsWith('aarch64') ? 'x86_64-unknown-linux-gnu' : 'aarch64-apple-darwin';
   assert.throws(() => invoke(tools, 'rusthost-pack', ['plugin', '--manifest', join(plan.id, 'plugin.toml'),
     '--target', wrong, '--out', 'wrong-target', '--binary', join('target/release', program(plan.id, target))]), /rejected/);
-  assert.throws(() => licensed(text(join(plan.id, 'licenses/THIRD-PARTY.txt')), read('toml', text('Cargo.lock')),
+  assert.throws(() => licensed(text(join(plan.id, 'licenses/THIRD-PARTY.txt')), read('toml', text(join(plan.id, 'Cargo.lock'))),
     ['unknown@1']), /Missing notice/);
   // SQLite embeds these fallback directories on Unix. Even when Node uses
   // /tmp, names of files inside it must still fail the release scan.

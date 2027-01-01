@@ -12,4 +12,5 @@ disallowed-methods = [
 
 # hayro 0.10 (reads PDF) and krilla 0.8 (writes PDF) need different releases of
 # these crates for fonts and compression. Review with every update of them.
-allowed-duplicate-crates = ["font-types", "miniz_oxide", "read-fonts", "skrifa"]
+# phf_macros 0.13 requires syn 2 while serde_derive requires syn 3.
+allowed-duplicate-crates = ["font-types", "miniz_oxide", "read-fonts", "skrifa", "syn"]

@@ -1,18 +1,18 @@
+[workspace]
+resolver = "3"
+
 [package]
 name = "rusthost-arti"
 version = "0.1.2"
 description = "Tor onion-service hosting for RustHost"
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-repository.workspace = true
+edition = "2024"
+rust-version = "1.101.0"
+license = "MIT"
+repository = "https://github.com/csd113/RustHost-Plugins"
 readme = "README.md"
 keywords = ["rusthost", "plugin", "tor", "onion-service", "arti"]
 categories = ["network-programming"]
 publish = false
-
-[lints]
-workspace = true
 
 [features]
 # Only the native package round trip needs the publisher's builder. Keep
@@ -34,7 +34,7 @@ release-targets = [
 
 [dependencies]
 # The verified plugin contract of RustHost's engine alpha.
-rusthost-plugin = { workspace = true, features = ["streams"] }
+rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c", features = ["streams"] }
 
 # All Arti crates move together. SQLite is compiled in, so no system library is needed.
 arti-client   = { version = "0.49.0", default-features = false, features = ["tokio", "rustls", "onion-service-service", "vanguards", "static-sqlite"] }
@@ -59,5 +59,38 @@ tokio-util = "0.7.20"
 rustix = { version = "1.1.7", features = ["fs", "process"] }
 
 [dev-dependencies]
-rusthost-package.workspace = true
+rusthost-package = { git = "https://github.com/csd113/RustHost", rev = "58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c" }
 tokio            = { version = "1.54.2", features = ["test-util"] }
+
+[profile.release]
+trim-paths = "object"
+
+[lints.rust]
+warnings = { level = "deny", priority = -1 }
+unsafe_code = "forbid"
+raw_borrows_via_references = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+# Selected restriction lints, matching RustHost core.
+as_conversions = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+exit = "deny"
+map_err_ignore = "deny"
+unused_result_ok = "deny"
+dbg_macro = "deny"
+mem_forget = "deny"
+rest_pattern_accessible_field = "deny"
+unnecessary_rest_pattern = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
