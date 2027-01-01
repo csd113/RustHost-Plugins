@@ -40,25 +40,25 @@ inout | 0.1.4 | 879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01
 itoa | 1.0.19 | 3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4 | MIT OR Apache-2.0 | 30fefc3a7d6a
 libc | 0.2.192 | 8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308 | MIT OR Apache-2.0 | c96302294382
 memchr | 2.8.4 | 4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36 | Unlicense OR MIT | 154c1af2b38e
-oxideav-aac | 0.2.0 | f1aada053038f3d2c850df5a032f5faaa698f681e7163346d47368d116c0175d | MIT | 6ee6a712c47c
-oxideav-audio-filter | 0.2.0 | aec41f00d2462d179fbe5ba1e1cd5393c14b32def150664354aae75ee5addba7 | MIT | 6ee6a712c47c
-oxideav-av1 | 0.1.25 | 03232b53599e98a98170906920729e2527ceb9a91cfcad41bb141073e5a37232 | MIT | 6ee6a712c47c
-oxideav-basic | 0.0.14 | 9fb3ae5438c47fe27e5811569a8d0203e4225b88e7d9198a6c74c368fc77af37 | MIT | 6ee6a712c47c
-oxideav-core | 0.1.44 | c7b2a6947a75b82bf8acc0e04caf64d3a7d97a77475bc79f7ea58e810e4c10da | MIT | 6ee6a712c47c
-oxideav-flac | 0.0.16 | de1dd512b35f9ac7818a85f95d3f6823a0cda95d1e35c4b6cdee0bec842dc389 | MIT | 6ee6a712c47c
-oxideav-h264 | 0.2.2 | bb9c20c900c0304b0d6fb88961557345080a3daa581a43dbc3f5b0a4bd720f98 | MIT | 6ee6a712c47c
-oxideav-h265 | 0.0.20 | 6e31990b3f8a89de5c00ababd01e20f961306658e2c0f327a6cfab44c32a3fd1 | MIT | 6ee6a712c47c
-oxideav-id3 | 0.0.8 | 6c60d170f8af44a447cfd172a9026d6b26e45b025be2d79a9be17aaf2671806d | MIT | 6ee6a712c47c
-oxideav-mkv | 0.0.14 | 6656d772917cfc756ef4c80a0189fce8369102a99475bddf96c4b3b77dcb294a | MIT | 6ee6a712c47c
-oxideav-mp1 | 0.0.8 | 19eabd7ac999247db163c59763efc6cf30fd90c322fe29338b00104ef39a2c6e | MIT | 6ee6a712c47c
-oxideav-mp3 | 0.1.5 | e93bf6b1d5f8c16dd6109a10fc4310852374c515886c09cb62869ed92927339f | MIT | 6ee6a712c47c
-oxideav-mp4 | 0.0.12 | c5e0c0963e108f6657f8d553c6002a6d6a1fa933f75e5093554dbc88612a96ff | MIT | 6ee6a712c47c
-oxideav-ogg | 0.2.0 | fbc58c92abfc18cbaad7c7416a9410e288cdcbce47bf99eccd45dea6d3291432 | MIT | 6ee6a712c47c
-oxideav-opus | 0.1.3 | ac52410190302aa2cc8653af68586d31d535ec066bf741dd026e020295c44a9c | MIT | 6ee6a712c47c
-oxideav-vorbis | 0.0.14 | 2d35f45857cc041c2c4944c1c1ba51a9ff82306d396b52e3aa44624ef3a80eb1 | MIT | 6ee6a712c47c
-oxideav-vp8 | 0.2.12 | 1b2b1d494d497eb9d52f4ebdbcd88ddde7e2338ab9aa6d93524170c301de7166 | MIT | 6ee6a712c47c
-oxideav-vp9 | 0.0.16 | a427deebf4d08d2c169ade8b79a9294acdd43f48fcbb600114ff11a383591646 | MIT | 6ee6a712c47c
-proc-macro2 | 1.0.107 | 985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9 | MIT OR Apache-2.0 | 30fefc3a7d6a
+oxideav-aac | 0.2.1 | d2ff4abc0aee8e2a21a075a4a2b1bb12aa9fbde14e0343908effe4037c9f2baf | MIT | 6ee6a712c47c
+oxideav-audio-filter | 0.2.1 | 4ea01843da4881b6abfae2984106767918d80dad9d10a648a601b0c330a86784 | MIT | 6ee6a712c47c
+oxideav-av1 | 0.1.28 | a29950fe22028a7a998655f5c0d04c607e3de6ad828f93155ba4eaddb09a2763 | MIT | 6ee6a712c47c
+oxideav-basic | 0.0.15 | 821f7a6e463397a8d68cf299f790498818a932b9829515ee6967bbf00d1d2e3a | MIT | 6ee6a712c47c
+oxideav-core | 0.3.0 | 955674e1e16afb39cbc6332076392acbcad6769b9662340bb084d06cb3a4c3ab | MIT | 6ee6a712c47c
+oxideav-flac | 0.0.17 | 82e35f3a5b4ae33081ccf1591807c7e0846edf8215acbf921df475d869b62259 | MIT | 6ee6a712c47c
+oxideav-h264 | 0.2.3 | ba1ae4f141778cd9cd9be573d9f54fdcb9e4f3ab4cf8c7419a5918fd66c3e9f3 | MIT | 6ee6a712c47c
+oxideav-h265 | 0.0.24 | 58898a40fa470c0a92a421e2ac66bbeb5cf2e7298a2849c49b6df206d131d5bc | MIT | 6ee6a712c47c
+oxideav-id3 | 0.0.9 | 1f90e57985aa732d68ea9dbbcfa779e2b888650fe823f01dcd7a268eb58360c3 | MIT | 6ee6a712c47c
+oxideav-mkv | 0.0.16 | 30c07c3c75605b11c280c2d4fa6ff4cbd9f6edd8852b66c4fd0668f64ed22952 | MIT | 6ee6a712c47c
+oxideav-mp1 | 0.0.9 | 09b03b04fa6198a61de0e627f1a323f33edca37cd155510aefe134fe5fc17ca3 | MIT | 6ee6a712c47c
+oxideav-mp3 | 0.1.6 | c79a986d8a3f7cfee84ce768e535d56b82434633d68d218506b0843d1150a9db | MIT | 6ee6a712c47c
+oxideav-mp4 | 0.1.2 | ece293c2f64b30a9dd2a7b8cd5799d2230e5c213cd346c7f9f001b9f3a53f8d9 | MIT | 6ee6a712c47c
+oxideav-ogg | 0.2.1 | 5ead31beb72cbe94c0a6f370331a851e1d1cba943c30a6514c3fcba7c0bd6e5d | MIT | 6ee6a712c47c
+oxideav-opus | 0.1.4 | d681223b293a4c0964dede54bbc4621a8da31ca14f57395e93980b1156d12ce8 | MIT | 6ee6a712c47c
+oxideav-vorbis | 0.0.16 | 1fb7ab3f943e41526a9d21b34b9844850dc673ee8a0a62d7c34628f091177d03 | MIT | 6ee6a712c47c
+oxideav-vp8 | 0.2.13 | bbfa628bfc8a9b4de3825f4ad1cae0efbc6064cedf6f807ef1c8a092c653fa73 | MIT | 6ee6a712c47c
+oxideav-vp9 | 0.0.18 | 23d59523b3e391670a4035d23b47f5b3598c8dffef5f9646c4f6db3f7757d3d6 | MIT | 6ee6a712c47c
+proc-macro2 | 1.0.113 | 00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229 | MIT OR Apache-2.0 | 30fefc3a7d6a
 quote | 1.0.47 | 1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001 | MIT OR Apache-2.0 | 30fefc3a7d6a
 rusthost-package | 0.1.0 | 58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c | MIT | ae9b5520c620
 rusthost-plugin | 0.1.0 | 58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c | MIT | ae9b5520c620
@@ -66,11 +66,11 @@ semver | 1.0.28 | 8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51
 serde | 1.0.230 | 8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9 | MIT OR Apache-2.0 | 30fefc3a7d6a
 serde_core | 1.0.230 | 10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28 | MIT OR Apache-2.0 | 30fefc3a7d6a
 serde_derive | 1.0.230 | b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e | MIT OR Apache-2.0 | 30fefc3a7d6a
-serde_json | 1.0.157 | debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc | MIT OR Apache-2.0 | 30fefc3a7d6a
+serde_json | 1.0.158 | 32677bed4724cf5acfc0a6e253be59bdf934239bd35e0e5f7c67966db69bf39a | MIT OR Apache-2.0 | 30fefc3a7d6a
 serde_spanned | 1.1.3 | 9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782 | MIT OR Apache-2.0 | 4498464c2864
-syn | 3.0.10 | 4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79 | MIT OR Apache-2.0 | 30fefc3a7d6a
-thiserror | 2.0.24 | c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6 | MIT OR Apache-2.0 | 30fefc3a7d6a
-thiserror-impl | 2.0.24 | a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1 | MIT OR Apache-2.0 | 30fefc3a7d6a
+syn | 3.0.15 | 6748d478e5cb88a3b8c8c10c8fc0923473780cb4dd5daab8a4218d868aa75347 | MIT OR Apache-2.0 | 30fefc3a7d6a
+thiserror | 2.0.31 | 57fbff919f794f6ba95147b59dae8081ef492bc1074df2c8b37ce353e448a76c | MIT OR Apache-2.0 | 30fefc3a7d6a
+thiserror-impl | 2.0.31 | 297f3dfdf5dc109245ee931890ac18b1c6f7402c64f9d30f011c9130f85afe1e | MIT OR Apache-2.0 | 30fefc3a7d6a
 toml | 1.2.3+spec-1.1.0 | 26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073 | MIT OR Apache-2.0 | 4498464c2864
 toml_datetime | 1.1.3+spec-1.1.0 | 173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49 | MIT OR Apache-2.0 | 4498464c2864
 toml_parser | 1.1.7+spec-1.1.0 | 0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a | MIT OR Apache-2.0 | 4498464c2864
