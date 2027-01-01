@@ -288,7 +288,7 @@ fn mp4_presentation_limits_apply_to_each_track() -> TestResult {
 
     // A request between pictures selects the displayed frame and reports
     // its own PTS, even when the decoder releases it only at end of stream.
-    let reply = session.call(4, "frame", &json!({"time_us":200_000}), 1024, &full)?;
+    let reply = session.call(3, "frame", &json!({"time_us":200_000}), 1024, &full)?;
     let (picture, files) = reply.into_outcome().ok_or("invalid reply")??;
     let [frame] = files.as_slice() else {
         return Err("expected one picture".into());
@@ -296,12 +296,12 @@ fn mp4_presentation_limits_apply_to_each_track() -> TestResult {
     assert_eq!(frame.media, "image/bmp");
     assert_eq!(picture.get("pts_us"), Some(&json!(128_000)));
     assert_eq!(frame.path, "out/frame.bmp");
-    let bmp = fs::read(session.root.join("4/out/frame.bmp"))?;
+    let bmp = fs::read(session.root.join("3/out/frame.bmp"))?;
     assert!(bmp.starts_with(b"BM"));
     assert_eq!(bmp.len(), 54 + 16 * 16 * 3);
 
     // The longer video must not extend the audio with codec padding.
-    let reply = session.call(3, "waveform", &json!({"track":1, "bins":2}), 65536, &full)?;
+    let reply = session.call(4, "waveform", &json!({"track":1, "bins":2}), 65536, &full)?;
     let (levels, _) = reply.into_outcome().ok_or("invalid reply")??;
     assert_eq!(levels.get("samples"), Some(&json!(7680)));
     assert_eq!(levels.get("duration_us"), Some(&json!(240_000)));

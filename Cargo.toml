@@ -23,8 +23,8 @@ license = "MIT"
 repository = "https://github.com/csd113/RustHost-Plugins"
 
 [workspace.dependencies]
-rusthost-package = { git = "https://github.com/csd113/RustHost", rev = "4a75a9986646f03f6d1a6bff6891531e6662c7a3" }
-rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "4a75a9986646f03f6d1a6bff6891531e6662c7a3" }
+rusthost-package = { git = "https://github.com/csd113/RustHost", rev = "58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c" }
+rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c" }
 
 # Cargo's remapping reduces the build-machine paths embedded in programs, on a
 # best-effort basis only: still check release artifacts for paths. Never publish

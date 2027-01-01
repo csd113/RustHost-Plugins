@@ -4085,6 +4085,18 @@ dependencies = [
 [[package]]
 name = "rusthost-backup"
 version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "rusthost-package",
+ "rusthost-plugin",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+ "winapi-util",
+]
 
 [[package]]
 name = "rusthost-dashboard"
@@ -4139,7 +4151,7 @@ dependencies = [
 [[package]]
 name = "rusthost-package"
 version = "0.1.0"
-source = "git+https://github.com/csd113/RustHost?rev=4a75a9986646f03f6d1a6bff6891531e6662c7a3#4a75a9986646f03f6d1a6bff6891531e6662c7a3"
+source = "git+https://github.com/csd113/RustHost?rev=58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c#58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c"
 dependencies = [
  "flate2",
  "minisign",
@@ -4158,7 +4170,7 @@ dependencies = [
 [[package]]
 name = "rusthost-plugin"
 version = "0.1.0"
-source = "git+https://github.com/csd113/RustHost?rev=4a75a9986646f03f6d1a6bff6891531e6662c7a3#4a75a9986646f03f6d1a6bff6891531e6662c7a3"
+source = "git+https://github.com/csd113/RustHost?rev=58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c#58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c"
 dependencies = [
  "rusthost-package",
  "semver",
@@ -5149,6 +5161,16 @@ name = "tap"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "55937e1799185b12863d447f42597ed69d9928686b8d88a1df17376a097d8369"
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
+]
 
 [[package]]
 name = "tempfile"

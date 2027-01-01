@@ -1,0 +1,2 @@
+[notes]
+"rusthost-backup 0.1.0" = "Operator-only local backups and verified transactional restoration of static sites and installed applications, including consistent SQLite data and uploads. Requires the coordinated Backup extension in RustHost. No network connections."

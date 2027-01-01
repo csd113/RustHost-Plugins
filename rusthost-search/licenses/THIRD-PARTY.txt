@@ -83,8 +83,8 @@ regex | 1.13.2 | 9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc14995085
 regex-automata | 0.4.19 | 41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158 | MIT OR Apache-2.0 | 14435fbcd271
 regex-syntax | 0.8.12 | d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6 | MIT OR Apache-2.0 | 14435fbcd271
 rustc-hash | 2.1.5 | 2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf | MIT | 30fefc3a7d6a
-rusthost-package | 0.1.0 | 4a75a9986646f03f6d1a6bff6891531e6662c7a3 | MIT | ae9b5520c620
-rusthost-plugin | 0.1.0 | 4a75a9986646f03f6d1a6bff6891531e6662c7a3 | MIT | ae9b5520c620
+rusthost-package | 0.1.0 | 58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c | MIT | ae9b5520c620
+rusthost-plugin | 0.1.0 | 58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c | MIT | ae9b5520c620
 rustix | 1.1.7 | 78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | fde2a68c47d2,2f213ec6b135,30fefc3a7d6a
 rustversion | 1.0.23 | cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f | MIT OR Apache-2.0 | 30fefc3a7d6a
 semver | 1.0.28 | 8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd | MIT OR Apache-2.0 | 30fefc3a7d6a

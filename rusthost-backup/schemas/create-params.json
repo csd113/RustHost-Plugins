@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "properties": {
+    "target": {
+      "type": "string",
+      "default": "site",
+      "maxLength": 64,
+      "description": "site for the current site with the data of its application, or the ID of an application for its data only"
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "app-secrets",
+          "tls",
+          "onion-identity"
+        ]
+      },
+      "maxItems": 3,
+      "default": [],
+      "description": "Secrets and identity material to store unencrypted"
+    }
+  },
+  "additionalProperties": false
+}

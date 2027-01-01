@@ -2,14 +2,28 @@
 
 Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Each is a separate native executable that adds one specialized capability without adding its dependencies to the RustHost core.
 
-> **In development.** Arti, Image, Transcode, Search and Documents are available for local testing. The other five plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
+> **In development.** Arti, Backup, Image, Transcode, Search and Documents are available for local testing. The other four plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
+
+## Future compatibility: portable WebAssembly plugins
+
+The current `.rhp` format distributes native executables built for each OS and CPU. A future RustHost engine capability is to run portable WebAssembly component plugins from a single `.rhp` package across compatible platforms. This is not supported by the current engine or installer yet. Native plugins will continue to be supported.
+
+**Limitations of the proposed WASM plugin model:**
+
+- Components must implement a dedicated versioned RustHost plugin interface; ordinary browser Wasm, arbitrary native binaries and RHA application handlers are not interchangeable with plugins.
+- OS resources are available only through explicitly provided and granted host capabilities. Direct filesystem, raw sockets, device access, native libraries, child processes and OS-specific APIs are not automatically available. Features needing unsupported capabilities must remain native.
+- Resource limits, cancellation and lifecycle remain engine-controlled. WASM has execution, memory and host-call overhead; large data transfers, intensive media conversion or native-library integrations may be better served by native plugins.
+- Language toolchains and dependencies must target the supported component ABI. Interpreted language runtimes bundled into a component can increase package size and memory use. Portability does not imply every dependency or every OS feature works.
+- One portable package is the goal only for verified compatible engine versions and platforms; platform-specific assets or capabilities may still require separate builds. Existing native packages and independently versioned releases remain valid.
+
+Good initial candidates are text transformation, Markdown, bounded document processing and pure computation. Prefer native implementations when a plugin needs specialized OS integration, hardware, dependencies that cannot target WASM or proven native performance. Do not migrate existing plugins solely to make them portable.
 
 ## Plugins
 
 | Plugin | Purpose | Issue | Status |
 | --- | --- | --- | --- |
 | [rusthost-acme](rusthost-acme/README.md) | Automatic TLS certificate issuance and renewal | [#1](https://github.com/csd113/RustHost-Plugins/issues/1) | Not implemented |
-| [rusthost-backup](rusthost-backup/README.md) | Backup, verification and restore | [#2](https://github.com/csd113/RustHost-Plugins/issues/2) | Not implemented |
+| [rusthost-backup](rusthost-backup/README.md) | Backup, verification and restore | [#2](https://github.com/csd113/RustHost-Plugins/issues/2) | Implemented |
 | [rusthost-dashboard](rusthost-dashboard/README.md) | Native desktop dashboard | [#3](https://github.com/csd113/RustHost-Plugins/issues/3) | Not implemented |
 | [rusthost-transcode](rusthost-transcode/README.md) | Local video and audio conversion, inspection and waveforms with OxideAV | [#4](https://github.com/csd113/RustHost-Plugins/issues/4) | Implemented |
 | [rusthost-security](rusthost-security/README.md) | CAPTCHA and advanced authentication | [#5](https://github.com/csd113/RustHost-Plugins/issues/5) | Not implemented |
@@ -26,11 +40,11 @@ Static hosting, HTTP/HTTPS serving, SQLite, the standard application runtime and
 
 [Arti](rusthost-arti/README.md) provides [opt-in Tor hosting](https://github.com/csd113/RustHost/issues/68). [Image](rusthost-image/README.md) uses pure-Rust codecs. [Transcode](rusthost-transcode/README.md) embeds OxideAV. [Search](rusthost-search/README.md) embeds Tantivy. [Documents](rusthost-documents/README.md) uses pure-Rust PDF libraries. FFmpeg and ffprobe are development references only.
 
-The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/4a75a9986646f03f6d1a6bff6891531e6662c7a3/docs/architecture/application-and-plugin-platform.md). All five implementations use package format 1 and protocol 1.
+The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/docs/architecture/application-and-plugin-platform.md). All six implementations use package format 1 and protocol 1.
 
 ## Installing and updating one plugin
 
-The current package versions are Arti 0.1.2, Image 0.1.0 and Transcode 0.1.0. Search 0.1.0 and Documents 0.1.0 are not configured for release yet. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. These five targets are configured for independent releases of Arti, Image and Transcode. The latest stable immutable GitHub release carries the catalogue for all plugins. Until the first publication, use the plugin READMEs for local testing.
+The current package versions are Arti 0.1.2, Backup 0.1.0, Image 0.1.0 and Transcode 0.1.0. Search 0.1.0 and Documents 0.1.0 are not configured for release yet. CI checks Linux and macOS on x86-64 and ARM64, plus Windows x86-64 MSVC. These five targets are configured for independent releases of Arti, Backup, Image and Transcode. The latest stable immutable GitHub release carries the catalogue for all plugins. Until the first publication, use the plugin READMEs for local testing.
 
 RustHost selects compatible stable versions by plugin ID, protocol and exact native target. For example, to review and install Image and later request an update for Image alone, run these commands on the intended instance.
 

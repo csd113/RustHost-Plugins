@@ -146,8 +146,8 @@ On Windows, the plugin refuses reparse points for the record. New files inherit 
 | | |
 | --- | --- |
 | Plugin protocol | 1 |
-| RustHost SDK | revision `4a75a9986646f03f6d1a6bff6891531e6662c7a3` of the engine alpha |
-| Tested with | `rusthost-engine` from revision `4a75a9986646f03f6d1a6bff6891531e6662c7a3` on Apple Silicon macOS |
+| RustHost SDK | revision `58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c` of the engine alpha |
+| Tested with | `rusthost-engine` from revision `19e35bfa4c03722e05f3eafe1b7f02128082e3d5` on Apple Silicon macOS |
 | Arti | 0.49 |
 | Prepared targets | Linux and macOS on x86-64 and ARM64, Windows on x86-64 |
 

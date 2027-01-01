@@ -1,0 +1,115 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "created": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "static",
+        "app",
+        "app-data"
+      ]
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "publisher": {
+          "type": "string"
+        },
+        "plugins": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "plugins"
+      ],
+      "additionalProperties": false
+    },
+    "plugins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "sensitive": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "app-secrets",
+          "tls",
+          "onion-identity"
+        ]
+      }
+    },
+    "replaces": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "app_secrets": {
+      "type": "string",
+      "enum": [
+        "from-archive",
+        "kept-current",
+        "not-available"
+      ]
+    },
+    "missing_plugins": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "running": {
+      "type": "boolean"
+    },
+    "confirmation": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "created",
+    "kind",
+    "plugins",
+    "sensitive",
+    "replaces",
+    "app_secrets",
+    "missing_plugins",
+    "running",
+    "confirmation"
+  ],
+  "additionalProperties": false
+}
