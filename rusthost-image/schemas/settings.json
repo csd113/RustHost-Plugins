@@ -63,7 +63,7 @@
       "minimum": 1,
       "maximum": 4294967295,
       "title": "Frame count",
-      "description": "Maximum number of GIF frames.",
+      "description": "Maximum number of GIF or WebP frames, including for previews.",
       "default": 240,
       "x-unit": "frames",
       "x-apply": "next-job"

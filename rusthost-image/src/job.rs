@@ -170,18 +170,34 @@ impl<'a> Job<'a> {
         Ok(work)
     }
 
-    pub fn encoding(&self, source: &Header, dest: Size, mode: Encoding, work: u64) -> Result<()> {
+    pub fn encoding(
+        &self,
+        source: &Header,
+        dest: Size,
+        mode: Encoding,
+        work: u64,
+        frames: u32,
+    ) -> Result<()> {
         self.dimensions(dest, self.limits.max_destination_pixels)?;
         if dest.width.max(dest.height) > mode.max_side() {
             return Err(limit("output exceeds the format's dimensions"));
         }
-        let frames = source.playback.frames;
         self.total(
             dest.pixels()
                 .checked_mul(u64::from(frames))
                 .and_then(|n| n.checked_add(work))
                 .ok_or_else(overflow)?,
         )?;
+        if let Some(animation) = &source.webp_animation {
+            // Decoding the next rectangle overlaps the previous encoded
+            // buffer, including when validating the tail of a preview.
+            self.memory(
+                animation
+                    .scratch
+                    .checked_add(dest.cost(16)?)
+                    .ok_or_else(overflow)?,
+            )?;
+        }
         // One frame at a time. Allow for the live source, transformed RGBA,
         // optional RGB conversion, backend planes and compressed buffers.
         let bytes = match mode {

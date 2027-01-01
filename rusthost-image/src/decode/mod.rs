@@ -27,6 +27,7 @@ pub struct Header {
     pub size: Size,
     pub orientation: Orientation,
     pub playback: Playback,
+    pub webp_animation: Option<webp::Animation>,
     pub exif: Option<Vec<u8>>,
     pub extra_pixels: u64,
     color: color::Color,
@@ -39,6 +40,7 @@ impl Header {
             size,
             orientation: Orientation::Upright,
             playback: Playback::STILL,
+            webp_animation: None,
             exif: None,
             extra_pixels: 0,
             color: color::Color::Srgb,
@@ -110,22 +112,7 @@ pub fn still(job: &Job<'_>, header: &Header, data: &[u8]) -> Result<Vec<u8>> {
             (raw, decoder.colorspace().ok_or_else(malformed)?)
         }
         Format::Tiff => tiff::decode(data, opts, size)?,
-        Format::Webp => {
-            let mut decoder =
-                image_webp::WebPDecoder::new(Cursor::new(data)).map_err(|_error| malformed())?;
-            decoder.set_memory_limit(length(job.limits.max_working_bytes)?);
-            if decoder.is_animated() || decoder.dimensions() != (size.width, size.height) {
-                return Err(malformed());
-            }
-            let color = if decoder.has_alpha() {
-                ColorSpace::RGBA
-            } else {
-                ColorSpace::RGB
-            };
-            let mut raw = buffer(decoder.output_buffer_size().ok_or_else(overflow)?)?;
-            decoder.read_image(&mut raw).map_err(|_error| malformed())?;
-            (raw, color)
-        }
+        Format::Webp => webp_pixels(job, data, size)?,
         Format::Heic => (heic::decode(job, data, size)?, ColorSpace::RGBA),
         Format::Gif => return Err(malformed()),
     };
@@ -133,6 +120,23 @@ pub fn still(job: &Job<'_>, header: &Header, data: &[u8]) -> Result<Vec<u8>> {
     let mut pixels = rgba(job, raw, color, size)?;
     header.color.normalize(job, size, &mut pixels)?;
     Ok(pixels)
+}
+
+fn webp_pixels(job: &Job<'_>, data: &[u8], size: Size) -> Result<(Vec<u8>, ColorSpace)> {
+    let mut decoder =
+        image_webp::WebPDecoder::new(Cursor::new(data)).map_err(|_error| malformed())?;
+    decoder.set_memory_limit(length(job.limits.max_working_bytes)?);
+    if decoder.is_animated() || decoder.dimensions() != (size.width, size.height) {
+        return Err(malformed());
+    }
+    let color = if decoder.has_alpha() {
+        ColorSpace::RGBA
+    } else {
+        ColorSpace::RGB
+    };
+    let mut raw = buffer(decoder.output_buffer_size().ok_or_else(overflow)?)?;
+    decoder.read_image(&mut raw).map_err(|_error| malformed())?;
+    Ok((raw, color))
 }
 
 fn rgba(job: &Job<'_>, mut raw: Vec<u8>, color: ColorSpace, size: Size) -> Result<Vec<u8>> {
