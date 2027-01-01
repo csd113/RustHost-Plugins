@@ -2,7 +2,7 @@
 
 Documents gives RustHost applications private document processing: safe Markdown previews, pictures of PDF pages, the text inside PDFs, and new PDF reports. It runs entirely on your computer, makes no network connections and never changes an original file.
 
-This is the `rusthost-documents` 0.1.0 plugin for [issue 11](https://github.com/csd113/RustHost-Plugins/issues/11). It uses plugin protocol 1 and the SDK of [RustHost f1a31624](https://github.com/csd113/RustHost/tree/f1a31624b0aa224164b335ba6750328ce1f8a3c6). It has not been released. It was tested on macOS on Apple Silicon. CI is configured to check it on Linux and macOS, on ARM64 and x86-64, and on Windows x86-64.
+This is the `rusthost-documents` 0.1.0 plugin for [issue 11](https://github.com/csd113/RustHost-Plugins/issues/11). It uses plugin protocol 1 and the SDK of [RustHost 58875c4f](https://github.com/csd113/RustHost/tree/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c). It has not been released. It was tested on macOS on Apple Silicon. CI is configured to check it on Linux and macOS, on ARM64 and x86-64, and on Windows x86-64.
 
 This version has **no OCR**. A scanned page gives a picture, but no text.
 
@@ -111,7 +111,7 @@ required = true
 reason = "Keep uploaded documents"
 ```
 
-With the [application interface](https://github.com/csd113/RustHost/blob/f1a31624b0aa224164b335ba6750328ce1f8a3c6/wit/app.wit):
+With the [application interface](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/wit/app.wit):
 
 ```rust
 files::keep(&upload.file)?;

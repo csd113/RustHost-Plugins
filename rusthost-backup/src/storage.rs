@@ -218,17 +218,17 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
     file.sync_all()?;
     drop(file);
     fs::rename(&staged, path)?;
-    sync_parent(path)
+    #[cfg(unix)]
+    sync_parent(path)?;
+    Ok(())
 }
 
 /// Make a rename in the folder of `path` durable.
+#[cfg(unix)]
 pub fn sync_parent(path: &Path) -> io::Result<()> {
-    #[cfg(unix)]
     if let Some(folder) = path.parent() {
         File::open(folder)?.sync_all()?;
     }
-    #[cfg(not(unix))]
-    let _ = path;
     Ok(())
 }
 
@@ -256,29 +256,26 @@ pub fn sync_staged(call: &Call, root: &Path) -> Result<()> {
 
 /// Fail early. Elsewhere than on Unix, a full disk is noticed when it is full,
 /// which is also before anything live changes.
+#[cfg(unix)]
 pub fn require_space(folder: &Path, needed: u64) -> Result<()> {
-    #[cfg(unix)]
-    {
-        let disk = rustix::fs::statvfs(folder)
-            .map_err(|error| failed("The free disk space is unknown")(error.into()))?;
-        let available = disk.f_bavail.saturating_mul(disk.f_frsize);
-        if available < needed {
-            return Err(CallError::new(
-                code::LIMIT_EXCEEDED,
-                format!(
-                    "not enough free disk space: {needed} bytes are needed and {available} are free"
-                ),
-            ));
-        }
+    let disk = rustix::fs::statvfs(folder)
+        .map_err(|error| failed("The free disk space is unknown")(error.into()))?;
+    let available = disk.f_bavail.saturating_mul(disk.f_frsize);
+    if available < needed {
+        return Err(CallError::new(
+            code::LIMIT_EXCEEDED,
+            format!(
+                "not enough free disk space: {needed} bytes are needed and {available} are free"
+            ),
+        ));
     }
-    #[cfg(not(unix))]
-    let _ = (folder, needed);
     Ok(())
 }
 
 /// Copy a file of a known size, for a filesystem without second names.
 pub fn copy(call: &Call, from: File, to: &Path, size: u64) -> Result<()> {
     let unwritable = failed("A file could not be copied");
+    #[cfg(unix)]
     if let Some(folder) = to.parent() {
         require_space(folder, size)?;
     }

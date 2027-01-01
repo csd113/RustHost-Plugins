@@ -40,7 +40,7 @@ Static hosting, HTTP/HTTPS serving, SQLite, the standard application runtime and
 
 [Arti](rusthost-arti/README.md) provides [opt-in Tor hosting](https://github.com/csd113/RustHost/issues/68). [Image](rusthost-image/README.md) uses pure-Rust codecs. [Transcode](rusthost-transcode/README.md) embeds OxideAV. [Search](rusthost-search/README.md) embeds Tantivy. [Documents](rusthost-documents/README.md) uses pure-Rust PDF libraries. FFmpeg and ffprobe are development references only.
 
-The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/f1a31624b0aa224164b335ba6750328ce1f8a3c6/docs/architecture/application-and-plugin-platform.md). All six implementations use package format 1 and protocol 1.
+The SDK, installer reader and packer use the same pinned revision of the [RustHost plugin platform](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/docs/architecture/application-and-plugin-platform.md). All six implementations use package format 1 and protocol 1.
 
 ## Installing and updating one plugin
 

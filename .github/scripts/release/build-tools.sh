@@ -6,7 +6,7 @@ set -euo pipefail
 : "${RELEASE_TOOLS:?}"
 umask 077
 mkdir "$RELEASE_TOOLS"
-revision=f1a31624b0aa224164b335ba6750328ce1f8a3c6
+revision=58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c
 repository=https://github.com/csd113/RustHost
 # A local reader and an installed CLI do not share a Cargo resolution.
 # Refuse to mix revisions even if each would build on its own.

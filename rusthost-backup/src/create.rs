@@ -341,8 +341,11 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     if let Some(app) = &plan.manifest.app {
         let prefix = format!("app-data/{}", app.id);
         let folder = at.data.join(&prefix);
-        let size = fs::metadata(folder.join("database.sqlite")).map_or(0, |found| found.len());
-        storage::require_space(&work, size)?;
+        #[cfg(unix)]
+        {
+            let size = fs::metadata(folder.join("database.sqlite")).map_or(0, |found| found.len());
+            storage::require_space(&work, size)?;
+        }
         if snapshot(call, &folder, &work)? {
             plan.add(
                 format!("{prefix}/database.sqlite"),
@@ -357,6 +360,7 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     plan.sources.sort_unstable_by(|a, b| a.0.cmp(&b.0));
 
     let total = measure(call, &plan)?;
+    #[cfg(unix)]
     storage::require_space(&destination, total)?;
 
     let (out, partial) =
@@ -411,6 +415,7 @@ pub fn create(call: &Call, args: &Create) -> Result<Created> {
     }
     let name = format!("{}-{}", plan.label, stamp(&plan.manifest.created));
     let name = archive::publish(&partial, &destination, &name)?;
+    #[cfg(unix)]
     storage::sync_parent(&partial).map_err(failed(
         "The archive is complete, but it may not survive a power failure",
     ))?;

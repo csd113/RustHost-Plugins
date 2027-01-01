@@ -2,7 +2,7 @@
 
 Search gives RustHost applications private full-text search: ranked results, paging, filters and marked matches. It is built on [Tantivy](https://github.com/quickwit-oss/tantivy), runs entirely on your computer and makes no network connections.
 
-This is the `rusthost-search` 0.1.0 plugin for [issue 10](https://github.com/csd113/RustHost-Plugins/issues/10). It uses plugin protocol 1 and the SDK of [RustHost f1a31624](https://github.com/csd113/RustHost/tree/f1a31624b0aa224164b335ba6750328ce1f8a3c6). It has not been released. It was tested on macOS on Apple Silicon. CI is configured to check it on Linux and macOS, on ARM64 and x86-64, and on Windows x86-64.
+This is the `rusthost-search` 0.1.0 plugin for [issue 10](https://github.com/csd113/RustHost-Plugins/issues/10). It uses plugin protocol 1 and the SDK of [RustHost 58875c4f](https://github.com/csd113/RustHost/tree/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c). It has not been released. It was tested on macOS on Apple Silicon. CI is configured to check it on Linux and macOS, on ARM64 and x86-64, and on Windows x86-64.
 
 ## How it works
 
@@ -98,7 +98,7 @@ required = false
 reason = "Search the pages of this wiki"
 ```
 
-With the [application interface](https://github.com/csd113/RustHost/blob/f1a31624b0aa224164b335ba6750328ce1f8a3c6/wit/app.wit):
+With the [application interface](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/wit/app.wit):
 
 ```rust
 // After saving a page. `then` can name a task that checks the outcome.

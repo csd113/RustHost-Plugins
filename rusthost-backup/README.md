@@ -2,7 +2,7 @@
 
 Creates, lists, inspects, verifies and restores backups of the site in one RustHost data folder: a static website, or an installed `.rha` application with its SQLite database, uploads and settings.
 
-This is the `rusthost-backup` 0.1.0 plugin for [issue 2](https://github.com/csd113/RustHost-Plugins/issues/2). It uses the [operator Backup extension in SDK f1a31624](https://github.com/csd113/RustHost/blob/f1a31624b0aa224164b335ba6750328ce1f8a3c6/crates/rusthost-plugin/README.md#operator-backup) to plugin protocol 1. It requires a matching engine with coordinated Backup calls. A package probe can succeed without this context, but every operation refuses to run without it. It is tested on macOS ARM64. Linux uses the same code but has not been run. The Windows parts have not been compiled yet. There is no release.
+This is the `rusthost-backup` 0.1.0 plugin for [issue 2](https://github.com/csd113/RustHost-Plugins/issues/2). It uses the [operator Backup extension in SDK 58875c4f](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/crates/rusthost-plugin/README.md#operator-backup) to plugin protocol 1. It requires a matching engine with coordinated Backup calls. A package probe can succeed without this context, but every operation refuses to run without it. Engine integration was tested on macOS ARM64. CI targets Linux and macOS on ARM64 and x86-64, plus Windows x86-64. There is no release.
 
 **Command line only.** Every operation is a `rusthost-engine plugin call`. There is no Backup & Restore menu yet.
 

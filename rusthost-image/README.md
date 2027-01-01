@@ -4,7 +4,7 @@ Image inspects, transforms and converts one host-supplied file per job. A defaul
 
 Animated WebP **input** and its first-frame preview are available in this development source. The published 0.1.0 packages predate that support.
 
-This is the `rusthost-image` 0.1.0 plugin for [issue 6](https://github.com/csd113/RustHost-Plugins/issues/6). The SDK, package reader and packer use [RustHost f1a31624](https://github.com/csd113/RustHost/tree/f1a31624b0aa224164b335ba6750328ce1f8a3c6), plugin protocol 1. Native CI is configured for macOS and Linux on ARM64 and x86-64, and Windows on x86-64 MSVC. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
+This is the `rusthost-image` 0.1.0 plugin for [issue 6](https://github.com/csd113/RustHost-Plugins/issues/6). The SDK, package reader and packer use [RustHost 58875c4f](https://github.com/csd113/RustHost/tree/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c), plugin protocol 1. Native CI is configured for macOS and Linux on ARM64 and x86-64, and Windows on x86-64 MSVC. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
 
 ## Install and run
 
@@ -46,7 +46,7 @@ rusthost-engine job list --data-dir data
 
 To stop an operator job, use `rusthost-engine job cancel NUMBER --data-dir data` with the number from that instance. Submit independent jobs for a batch. RustHost schedules and supervises them, and chooses the final filenames under `--out`. The original is always read-only to Image.
 
-Use `plugin disable rusthost-image` and `plugin enable rusthost-image` on the same instance. `plugin remove rusthost-image` keeps settings and state. A duplicate install at 0.1.0 returns `conflict`. Removing and installing the identical file again preserved both settings and a private state marker in the local test. A different unsigned package needs separate approval to reuse data. A real version increase remains to be tested with a future approved build. See the [engine's update and rollback rules](https://github.com/csd113/RustHost/blob/f1a31624b0aa224164b335ba6750328ce1f8a3c6/docs/operations.md#plugins).
+Use `plugin disable rusthost-image` and `plugin enable rusthost-image` on the same instance. `plugin remove rusthost-image` keeps settings and state. A duplicate install at 0.1.0 returns `conflict`. Removing and installing the identical file again preserved both settings and a private state marker in the local test. A different unsigned package needs separate approval to reuse data. A real version increase remains to be tested with a future approved build. See the [engine's update and rollback rules](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/docs/operations.md#plugins).
 
 ## File and operation contract
 
@@ -160,7 +160,7 @@ required = true
 reason = "Make a WebP download and a smaller preview of the chosen image"
 ```
 
-The following Rust guest helpers use [`rusthost:app@1.0.0`](https://github.com/csd113/RustHost/blob/f1a31624b0aa224164b335ba6750328ce1f8a3c6/wit/app.wit) and the `bindings` module convention in the [published test guest](https://github.com/csd113/RustHost/blob/f1a31624b0aa224164b335ba6750328ce1f8a3c6/tests/fixtures/test_app/src/lib.rs). They type-check with `wit-bindgen` 0.64.1 on `wasm32-wasip2`. The application must check the logged-in visitor's ownership **before** providing any job or file ID to these helpers.
+The following Rust guest helpers use [`rusthost:app@1.0.0`](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/wit/app.wit) and the `bindings` module convention in the [published test guest](https://github.com/csd113/RustHost/blob/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c/tests/fixtures/test_app/src/lib.rs). They type-check with `wit-bindgen` 0.64.1 on `wasm32-wasip2`. The application must check the logged-in visitor's ownership **before** providing any job or file ID to these helpers.
 
 ```rust
 use bindings::rusthost::app::{

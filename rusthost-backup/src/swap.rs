@@ -9,15 +9,14 @@ use std::{fs, io, io::Write as _, path::Path};
 use rusthost_package::id::PackageId;
 use serde::{Deserialize, Serialize};
 
+#[cfg(unix)]
+use crate::storage::sync_parent;
 use crate::{
     archive::{DEV_TLS, MANUAL_CERT, MANUAL_KEY},
     failed,
     instance::{BACKUPS, Config, DEPLOYMENT, Instance, SETTINGS},
     refuse,
-    storage::{
-        inside, overlap, plain, private_dir, private_file, read_text, remove_file, replace,
-        sync_parent,
-    },
+    storage::{inside, overlap, plain, private_dir, private_file, read_text, remove_file, replace},
 };
 
 pub const STAGED_PREFIX: &str = concat!("plugins/", env!("CARGO_PKG_NAME"), "/state/staged/");
@@ -94,23 +93,33 @@ fn prepare(data: &Path, place: &str) -> io::Result<()> {
     if let Some(folder) = folders().next() {
         private_dir(&data.join(folder))?;
     }
-    folders().try_for_each(|folder| sync_parent(&data.join(folder)))
+    #[cfg(unix)]
+    folders().try_for_each(|folder| sync_parent(&data.join(folder)))?;
+    Ok(())
 }
 
 fn rename(data: &Path, from: &str, to: &str) -> io::Result<()> {
     prepare(data, to)?;
-    let (from, to) = (data.join(from), data.join(to));
-    fs::rename(&from, &to)?;
-    sync_parent(&from)?;
-    sync_parent(&to)
+    let (from, to) = (&data.join(from), &data.join(to));
+    fs::rename(from, to)?;
+    #[cfg(unix)]
+    {
+        sync_parent(from)?;
+        sync_parent(to)?;
+    }
+    Ok(())
+}
+
+fn remove_synced(path: &Path) -> io::Result<()> {
+    remove_file(path)?;
+    #[cfg(unix)]
+    sync_parent(path)?;
+    Ok(())
 }
 
 pub fn publish(data: &Path, record: Option<&str>) -> io::Result<()> {
     let path = data.join(DEPLOYMENT);
-    record.map_or_else(
-        || remove_file(&path).and_then(|()| sync_parent(&path)),
-        |text| replace(&path, text),
-    )
+    record.map_or_else(|| remove_synced(&path), |text| replace(&path, text))
 }
 
 fn read_record(data: &Path) -> io::Result<Option<String>> {
@@ -211,6 +220,7 @@ impl Journal {
             let mut file = private_file(&path)?;
             file.write_all(text.as_bytes())?;
             file.sync_all()?;
+            #[cfg(unix)]
             sync_parent(&path)?;
         }
         for swap in &self.swaps {
@@ -297,8 +307,7 @@ fn valid_destination(at: &Instance, config: &Config, unit: &str, live: &str) -> 
 }
 
 pub fn finish(journal: &Path) -> io::Result<()> {
-    remove_file(journal)?;
-    sync_parent(journal)
+    remove_synced(journal)
 }
 
 /// End an interrupted restore. Returns whether the old data is back, or `None`
@@ -314,9 +323,12 @@ pub fn recover(at: &Instance, journal: &Path) -> io::Result<Option<bool>> {
     found.validate(at)?;
     let was_undone = !found.is_complete(data)?;
     // Otherwise the site was not closed yet, or is open again.
-    if read_record(data)?.as_deref() == Some(CLOSED) {
+    let closed = read_record(data)?.as_deref() == Some(CLOSED);
+    if closed {
         found.roll_back(data)?;
-    } else {
+    }
+    #[cfg(unix)]
+    if !closed {
         // Retry a possibly interrupted deployment-directory sync before cleanup.
         sync_parent(&data.join(DEPLOYMENT))?;
     }

@@ -418,8 +418,11 @@ pub fn restore(call: &Call, args: &Restore) -> Result<Restored> {
     let staged = at.state.join(STAGED);
     storage::remove_dir(&staged).map_err(&unusable)?;
     private_dir(&staged).map_err(&unusable)?;
-    let size = fs::metadata(&path).map_err(&unusable)?.len();
-    storage::require_space(&staged, size)?;
+    #[cfg(unix)]
+    {
+        let size = fs::metadata(&path).map_err(&unusable)?.len();
+        storage::require_space(&staged, size)?;
+    }
     let staged = DropGuard::new(staged, |path: PathBuf| {
         // What is left tells a recovery how far the exchange came.
         if !at.needs_recovery() {

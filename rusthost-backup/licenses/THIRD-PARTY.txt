@@ -42,8 +42,8 @@ proc-macro2 | 1.0.107 | 985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b
 quote | 1.0.47 | 1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001 | MIT OR Apache-2.0 | 30fefc3a7d6a
 ring | 0.17.14 | a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7 | Apache-2.0 AND ISC | edb9c6dbff46,f3ba8fc296a9,07414b6c33f3,f1954d2b51ee,769f80b5bcb4,740a360e4d9c
 rusqlite | 0.42.0 | a4edff0039f148731aee2fd80f76dbfeb12d204ab3d1c544838d34e02151049b | MIT | 6061b8ea5b16
-rusthost-package | 0.1.0 | f1a31624b0aa224164b335ba6750328ce1f8a3c6 | MIT | ae9b5520c620
-rusthost-plugin | 0.1.0 | f1a31624b0aa224164b335ba6750328ce1f8a3c6 | MIT | ae9b5520c620
+rusthost-package | 0.1.0 | 58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c | MIT | ae9b5520c620
+rusthost-plugin | 0.1.0 | 58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c | MIT | ae9b5520c620
 rustix | 1.1.7 | 78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | fde2a68c47d2,2f213ec6b135,30fefc3a7d6a
 semver | 1.0.28 | 8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd | MIT OR Apache-2.0 | 30fefc3a7d6a
 serde | 1.0.230 | 8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9 | MIT OR Apache-2.0 | 30fefc3a7d6a
