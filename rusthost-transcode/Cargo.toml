@@ -24,24 +24,24 @@ release-targets = [
 rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-oxideav-core = "0.1.44"
-oxideav-mp4 = "0.0.12"
-oxideav-h264 = "0.2.2"
-oxideav-h265 = "0.0.20"
-oxideav-aac = "0.2.0"
-oxideav-mkv = "0.0.14"
-oxideav-vp9 = "0.0.16"
-oxideav-opus = "0.1.3"
-oxideav-av1 = { version = "0.1.25", default-features = false, features = ["decoder", "registry"] }
-oxideav-vorbis = "0.0.14"
-oxideav-ogg = "0.2.0"
-oxideav-basic = "0.0.14"
-oxideav-mp3 = "0.1.5"
-oxideav-flac = "0.0.16"
-oxideav-audio-filter = "0.2.0"
-# Last VP8 release using the same oxideav-core 0.1 registry as the pipeline.
-oxideav-vp8 = "=0.2.12"
-oxideav-mp1 = "0.0.8"
+# Keep every codec on the same oxideav-core registry.
+oxideav-core = "0.3.0"
+oxideav-mp4 = "0.1.2"
+oxideav-h264 = "0.2.3"
+oxideav-h265 = "0.0.24"
+oxideav-aac = "0.2.1"
+oxideav-mkv = "0.0.16"
+oxideav-vp9 = "0.0.18"
+oxideav-opus = "0.1.4"
+oxideav-av1 = { version = "0.1.28", default-features = false, features = ["decoder", "registry"] }
+oxideav-vorbis = "0.0.16"
+oxideav-ogg = "0.2.1"
+oxideav-basic = "0.0.15"
+oxideav-mp3 = "0.1.6"
+oxideav-flac = "0.0.17"
+oxideav-audio-filter = "0.2.1"
+oxideav-vp8 = "0.2.13"
+oxideav-mp1 = "0.0.9"
 wavegraph-alac = "0.3.0"
 
 [profile.release]

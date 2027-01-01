@@ -248,9 +248,9 @@ All image decoding, encoding and processing runs in Rust. The native executable 
 | --- | --- |
 | `image-webp` 0.2.5 | VP8L, quality-controlled VP8, ALPH and independent frame payloads for the plugin's RIFF animation writer |
 | `gif` 0.14.2 | Indexed frames, `std` and `raii_no_panic` only. Image interprets extensions and disposal |
-| `heic-rs` 0.2.0 | HEVC stills and HEIF primitives, `std` only, no Rayon |
+| `heic-rs` 0.2.2 | HEVC stills and HEIF primitives, `std` only, no Rayon |
 | `zune-jpeg` 0.5.19, `zune-png` 0.5.4, `zune-bmp` 0.5.3 | `std` only. PNG also uses `crc32fast` and `miniz_oxide` to check complete streams and ancillary expansion |
-| `zune-tiff` 0.5.0 | Single-threaded strip decoding without default features. Image verifies disjoint strips and exact expansion, using `weezl` 0.1.12 for LZW and `miniz_oxide` 0.9.1 for Deflate |
+| `zune-tiff` 0.5.0 | Single-threaded strip decoding without default features. Image verifies disjoint strips and exact expansion, using `weezl` 0.2.1 for LZW and `miniz_oxide` 0.9.1 for Deflate |
 | `jpeg-encoder` 0.7.1 | JPEG encoding |
 | `moxcms` 0.9.3 | Matrix colour transforms without default features |
 

@@ -22,7 +22,7 @@ export function runners(text = readFileSync('.github/scripts/targets.json', 'utf
     isDeepStrictEqual(result, {
       [linux]: 'ubuntu-24.04',
       'aarch64-unknown-linux-gnu': 'ubuntu-24.04-arm',
-      'aarch64-apple-darwin': 'macos-15',
+      'aarch64-apple-darwin': 'macos-26',
       'x86_64-apple-darwin': 'macos-15-intel',
       'x86_64-pc-windows-msvc': 'windows-2025',
     }), 'Unexpected target or runner mapping');

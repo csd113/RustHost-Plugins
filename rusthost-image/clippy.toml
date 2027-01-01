@@ -1,0 +1,14 @@
+await-holding-invalid-types = [
+    { path = "tokio::sync::watch::Ref", reason = "Clone the value before awaiting." },
+]
+
+disallowed-methods = [
+    { path = "std::env::args", reason = "Use args_os and reject non-UTF-8 input without panicking." },
+    { path = "tokio::sync::Mutex::blocking_lock", reason = "Use lock().await on runtime workers." },
+    { path = "tokio::sync::RwLock::blocking_read", reason = "Use read().await on runtime workers." },
+    { path = "tokio::sync::RwLock::blocking_write", reason = "Use write().await on runtime workers." },
+]
+
+# GIF 0.14 requires weezl 0.1. TIFF uses 0.2 directly. Recheck when
+# updating gif so both decoders can share weezl once its requirements allow.
+allowed-duplicate-crates = ["weezl"]
