@@ -138,6 +138,39 @@ fn a_created_pdf_can_be_read_and_drawn() -> Test {
     assert_eq!(some.result()?.get("next_page"), Some(&json!(3)));
     convert("extract-text", pdf, json!({ "first_page": 99 }))?.refused(code::INVALID_ARGUMENTS);
 
+    let converted = run(
+        "pdf-to-markdown",
+        Some(pdf),
+        json!({}),
+        &json!({ "max_pages": 1 }),
+        None,
+    )?;
+    let markdown = std::str::from_utf8(converted.file()?)?;
+    assert_eq!(converted.result()?.get("next_page"), Some(&json!(2)));
+    assert_eq!(
+        converted.result()?.get("bytes"),
+        Some(&json!(markdown.len()))
+    );
+    assert!(
+        markdown.starts_with("# Quarterly report\n\n## Summary\n\n"),
+        "{markdown}"
+    );
+    assert!(markdown.contains(&"Synthetic numbers for a test. ".repeat(11)));
+    assert!(markdown.contains("\n\n1. First point\n2. Second point"));
+    assert!(markdown.contains("\n\n| Name | Value |\n| --- | --- |\n| Row 1 | Žluťoučký кůň |"));
+    assert!(!markdown.contains("The end"));
+    // A smaller page number must not turn the only sentence into a heading.
+    let last = convert("pdf-to-markdown", pdf, json!({ "first_page": pages }))?;
+    assert!(last.file()?.starts_with(b"The end\n\n"));
+    run(
+        "pdf-to-markdown",
+        Some(pdf),
+        json!({}),
+        &json!({ "max_markdown_bytes": 64 }),
+        None,
+    )?
+    .refused(code::LIMIT_EXCEEDED);
+
     let drawn = convert(
         "preview",
         pdf,
