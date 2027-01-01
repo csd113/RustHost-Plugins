@@ -22,18 +22,18 @@ release-targets = [
 
 [dependencies]
 # Backup needs SQLite's online backup API and a bundled SQLite build.
-rusqlite = { version = "0.42.0", default-features = false, features = ["backup", "bundled"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["backup", "bundled"] }
 rusthost-package = { git = "https://github.com/csd113/RustHost", rev = "58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c", features = ["container"] }
 rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c" }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
+serde_json = "1.0.158"
 tar = { version = "0.4.47", default-features = false }
 tempfile = "3.27.0"
 toml = "1.2.3"
 
 [target.'cfg(unix)'.dependencies]
 # Free disk space, which the standard library does not report.
-rustix = { version = "1.1.6", features = ["fs"] }
+rustix = { version = "1.1.7", features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
 winapi-util = "0.1.11"
