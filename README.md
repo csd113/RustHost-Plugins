@@ -32,7 +32,7 @@ Good initial candidates are text transformation, Markdown, bounded document proc
 | [rusthost-rustwave](rusthost-rustwave/README.md) | RustWave audio/AFSK and Bluetooth mesh integration | [#8](https://github.com/csd113/RustHost-Plugins/issues/8) | Not implemented |
 | [rusthost-arti](rusthost-arti/README.md) | Tor onion-service hosting via Arti | [#9](https://github.com/csd113/RustHost-Plugins/issues/9) | Implemented |
 | [rusthost-search](rusthost-search/README.md) | Private full-text search for applications | [#10](https://github.com/csd113/RustHost-Plugins/issues/10) | Implemented |
-| [rusthost-documents](rusthost-documents/README.md) | Safe Markdown previews, PDF pages, text extraction and PDF creation | [#11](https://github.com/csd113/RustHost-Plugins/issues/11) | Implemented |
+| [rusthost-documents](rusthost-documents/README.md) | Safe Markdown previews, PDF to Markdown, page previews, text extraction and PDF creation | [#11](https://github.com/csd113/RustHost-Plugins/issues/11) | Implemented |
 
 ## What stays in RustHost
 

@@ -1,2 +1,2 @@
 [notes]
-"rusthost-documents 0.1.0" = "Turn Markdown into safe HTML, draw PDF pages as images, extract the text of PDFs and create PDF reports. Everything runs locally and originals are never changed."
+"rusthost-documents 0.1.0" = "Turn Markdown into safe HTML, convert text-based PDFs to Markdown or plain text, draw PDF pages as images and create PDF reports. Everything runs locally and originals are never changed."
