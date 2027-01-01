@@ -104,7 +104,14 @@ export function source(plan, read) {
 // Check actual source inputs in ordinary CI even before an owner selects
 // any release platforms. Scaffolds without packaging inputs remain inert.
 export function checkSources(read) {
+  const root = read('toml', text('Cargo.toml'));
   for (const pkg of plugins(runners()).values()) {
+    const manifestData = read('toml', text(pkg.manifest_path));
+    same(manifestData.lints, root.workspace.lints, 'Plugin lint policy differs from the repository');
+    same(manifestData.profile, root.profile, 'Plugin build profiles differ from the repository');
+    same(manifestData.workspace.resolver, root.workspace.resolver, 'Plugin resolver differs from the repository');
+    same(pkg.rust_version, root.workspace.package['rust-version'], 'Plugin Rust version differs from the repository');
+    same(pkg.edition, root.workspace.package.edition, 'Plugin edition differs from the repository');
     if (!pkg.releases.length && !lstatSync(join(pkg.name, 'plugin.toml'), { throwIfNoEntry: false })) continue;
     const plan = { id: pkg.name, version: pkg.version };
     const { manifest } = source({ ...plan, notes: notesFor(plan, read) }, read);

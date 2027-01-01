@@ -15,7 +15,7 @@ Sign in to the RustHost web admin panel, open **Plugins → Install from a file*
 This command-line example builds, packages and installs Backup using the data folder `data`.
 
 ```sh
-cargo build --release --locked -p rusthost-backup
+cargo build --release --locked --manifest-path rusthost-backup/Cargo.toml
 rusthost-pack plugin --manifest rusthost-backup/plugin.toml \
   --binary target/release/rusthost-backup --target aarch64-apple-darwin --out ./dist
 rusthost-engine plugin install ./dist/rusthost-backup-0.1.0-aarch64-apple-darwin.rhp \
@@ -189,9 +189,9 @@ A killed job can also leave files in the plugin's state folder. The next `create
 ## Development
 
 ```sh
-cargo clippy --locked -p rusthost-backup --all-targets --all-features -- \
+cargo clippy --locked --manifest-path rusthost-backup/Cargo.toml --all-targets --all-features -- \
   -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
-cargo test --locked -p rusthost-backup
+cargo test --locked --manifest-path rusthost-backup/Cargo.toml
 ```
 
 The tests drive the real program on synthetic data folders. The locked third-party dependency notices are in [licenses/THIRD-PARTY.txt](licenses/THIRD-PARTY.txt). The release workflow declares the five standard native targets; only macOS ARM64 runtime acceptance has been verified.

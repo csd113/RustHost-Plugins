@@ -83,10 +83,10 @@ assert_policy(['actionlint', 'ruby .github/scripts/policy.rb', 'node --test', 'b
                'cargo test --release --locked -p release-check', 'node .github/scripts/tests/rehearse.mjs', 'run.mjs ci'].all? { |s| checks.include?(s) },
               'missing release validation')
 assert_policy(validate.map { |s| s['run'] }.compact.join("\n").then { |commands|
-  commands.include?('cargo fmt -p "$PACKAGE" --check') &&
-    commands.include?('cargo check --locked -p "$PACKAGE" --all-targets') &&
-    commands.include?('cargo clippy --locked -p "$PACKAGE" --all-targets --all-features') &&
-    commands.include?('cargo test --locked -p "$PACKAGE" --all-features')
+  commands.include?('cargo fmt --manifest-path "$PACKAGE/Cargo.toml" --check') &&
+    commands.include?('cargo check --locked --manifest-path "$PACKAGE/Cargo.toml" --all-targets') &&
+    commands.include?('cargo clippy --locked --manifest-path "$PACKAGE/Cargo.toml" --all-targets --all-features') &&
+    commands.include?('cargo test --locked --manifest-path "$PACKAGE/Cargo.toml" --all-features')
 }, 'missing plugin validation')
 caches = validate.select { |step| step['uses']&.start_with?('actions/cache@') }
 cache = caches.first
@@ -99,7 +99,7 @@ jobs = release.fetch('jobs')
 assert_policy(release['concurrency'] == { 'group' => 'official-plugin-catalogue', 'cancel-in-progress' => false },
               'publications must be serialized')
 assert_policy(jobs['native']['steps'].any? { |step|
-  step['run']&.include?('cargo build --locked --release -p "$PACKAGE" --message-format=json-render-diagnostics')
+  step['run']&.include?('cargo build --locked --release --manifest-path "$PACKAGE/Cargo.toml" --message-format=json-render-diagnostics')
 }, 'missing locked native release build')
 assert_policy(jobs.keys.sort == %w[build check native prepare release], 'release job set')
 native = jobs['build']['steps'].find { |s| s.dig('with', 'pattern') }
