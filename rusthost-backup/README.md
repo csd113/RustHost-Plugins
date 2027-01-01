@@ -99,11 +99,11 @@ File names are stored as they are. Windows cannot store some that other systems 
 
 ## Where archives go
 
-By default in `backups` in the data folder, which stays when the plugin and its data are deleted. Keep a copy on another disk. To write there directly, choose an existing absolute folder outside the data folder.
+By default in `backups` in the data folder, which stays when the plugin and its data are deleted. Keep a copy on another disk. To write there directly, choose an existing absolute folder outside the data folder. Set `BACKUP_DIR` to your chosen path before running these commands.
 
 ```sh
-mkdir -m 700 /Volumes/Backup/rusthost
-rusthost-engine plugin settings rusthost-backup --set destination=/Volumes/Backup/rusthost --data-dir data
+mkdir -m 700 "$BACKUP_DIR"
+rusthost-engine plugin settings rusthost-backup --set "destination=$BACKUP_DIR" --data-dir data
 ```
 
 Every operation except `recover`, which uses no archives, checks the folder first and refuses it if
@@ -147,4 +147,4 @@ cargo clippy --locked -p rusthost-backup --all-targets --all-features -- \
 cargo test --locked -p rusthost-backup
 ```
 
-The tests drive the real program on synthetic data folders. The locked third-party dependency notices are in [licenses/THIRD-PARTY.txt](licenses/THIRD-PARTY.txt). Release target declarations and platform runtime acceptance remain outstanding.
+The tests drive the real program on synthetic data folders. The locked third-party dependency notices are in [licenses/THIRD-PARTY.txt](licenses/THIRD-PARTY.txt). The release workflow declares the five standard native targets; only macOS ARM64 runtime acceptance has been verified.

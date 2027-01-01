@@ -266,8 +266,8 @@ retry-error | 0.14.2 | 67f26b5caa81adf9b23ab230ce975acbf46aec461bc357f9fb51cfd4f
 rsa | 0.9.10 | b8573f03f5883dcaebdfcf4725caa1ecb9c15b2ef50c43a07b816e06799bb12d | MIT OR Apache-2.0 | 30fefc3a7d6a
 rusqlite | 0.42.0 | a4edff0039f148731aee2fd80f76dbfeb12d204ab3d1c544838d34e02151049b | MIT | 6061b8ea5b16
 rustc_version | 0.4.1 | cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92 | MIT OR Apache-2.0 | 8d1f81ea4e87
-rusthost-package | 0.1.0 | 19e35bfa4c03722e05f3eafe1b7f02128082e3d5 | MIT | ae9b5520c620
-rusthost-plugin | 0.1.0 | 19e35bfa4c03722e05f3eafe1b7f02128082e3d5 | MIT | ae9b5520c620
+rusthost-package | 0.1.0 | f1a31624b0aa224164b335ba6750328ce1f8a3c6 | MIT | ae9b5520c620
+rusthost-plugin | 0.1.0 | f1a31624b0aa224164b335ba6750328ce1f8a3c6 | MIT | ae9b5520c620
 rusticata-macros | 4.1.0 | faf0c4a6ece9950b9abdb62b1cfcf2a68b3b67a10ba445b3bb85be2a293d0632 | MIT/Apache-2.0 | 9206df1d7be3
 rustix | 1.1.7 | 78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | fde2a68c47d2,2f213ec6b135,30fefc3a7d6a
 rustls | 0.23.49 | 4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f | Apache-2.0 OR ISC OR MIT | af6da3f3f6b4,a3320aa8d192
