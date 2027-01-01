@@ -1,0 +1,104 @@
+format = 1
+id = "rusthost-documents"
+name = "Documents"
+version = "0.1.0"
+description = "Private document previews, text extraction and PDF generation"
+license = "MIT"
+homepage = "https://github.com/csd113/RustHost-Plugins"
+issues = "https://github.com/csd113/RustHost-Plugins/issues"
+settings = "schemas/settings.json"
+
+[compatibility]
+protocol = [1]
+
+[process]
+executable = "bin/rusthost-documents"
+lifecycle = "on-demand"
+
+[limits]
+max_concurrent_jobs = { default = 2 }
+worker_threads = { default = 1, min = 1 }
+job_timeout = { default = "5 min" }
+max_job_output = { default = "128 MiB" }
+
+[[operations]]
+id = "rusthost-documents.markdown"
+summary = "Turn a Markdown file into safe HTML"
+permission = "Read the chosen Markdown file and write an HTML preview"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator", "plugin"]
+params = "schemas/markdown-params.json"
+result = "schemas/markdown-result.json"
+
+[[operations.inputs]]
+slot = "source"
+media = ["text/markdown", "text/plain", "application/octet-stream"]
+min = 1
+max = 1
+
+[[operations.outputs]]
+slot = "html"
+media = ["text/html"]
+min = 1
+max = 1
+
+[[operations]]
+id = "rusthost-documents.preview"
+summary = "Draw pages of a PDF as PNG images"
+permission = "Read the chosen PDF and write pictures of its pages"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator", "plugin"]
+params = "schemas/preview-params.json"
+result = "schemas/preview-result.json"
+
+[[operations.inputs]]
+slot = "source"
+media = ["application/pdf", "application/octet-stream"]
+min = 1
+max = 1
+
+[[operations.outputs]]
+slot = "images"
+media = ["image/png"]
+min = 1
+max = 50
+
+[[operations]]
+id = "rusthost-documents.extract-text"
+summary = "Write the text inside a PDF to a text file"
+permission = "Read the chosen PDF and write its text"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator", "plugin"]
+params = "schemas/pages-params.json"
+result = "schemas/text-result.json"
+
+[[operations.inputs]]
+slot = "source"
+media = ["application/pdf", "application/octet-stream"]
+min = 1
+max = 1
+
+[[operations.outputs]]
+slot = "text"
+media = ["text/plain"]
+min = 1
+max = 1
+
+[[operations]]
+id = "rusthost-documents.create-pdf"
+summary = "Create a PDF from headings, text, lists, tables and code"
+permission = "Write a PDF with the content the application sends"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator", "plugin"]
+params = "schemas/create-pdf-params.json"
+result = "schemas/create-pdf-result.json"
+
+[[operations.outputs]]
+slot = "pdf"
+media = ["application/pdf"]
+min = 1
+max = 1

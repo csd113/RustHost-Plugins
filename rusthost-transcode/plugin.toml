@@ -2,7 +2,7 @@ format = 1
 id = "rusthost-transcode"
 name = "Transcode"
 version = "0.1.0"
-description = "Inspect and convert local video and audio, and measure waveforms"
+description = "Convert local media, extract video frames and measure audio waveforms"
 license = "MIT"
 homepage = "https://github.com/csd113/RustHost-Plugins"
 issues = "https://github.com/csd113/RustHost-Plugins/issues"
@@ -137,3 +137,25 @@ media = [
     "application/ogg",
     "application/octet-stream",
 ]
+
+[[operations]]
+id = "rusthost-transcode.frame"
+summary = "Extract one display-oriented video frame"
+permission = "Read the selected video and write one picture for thumbnail processing"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "plugin", "operator"]
+params = "schemas/frame.json"
+result = "schemas/frame-result.json"
+
+[[operations.inputs]]
+slot = "source"
+min = 1
+max = 1
+media = ["video/mp4", "video/webm", "application/octet-stream"]
+
+[[operations.outputs]]
+slot = "media"
+min = 1
+max = 1
+media = ["image/bmp"]

@@ -1,8 +1,8 @@
 # RustHost Transcode
 
-Transcode inspects local media, converts video and standalone audio, and measures audio waveforms. It runs on demand as a separate native process. The executable contains the selected OxideAV software codecs. It needs no external converter, FFmpeg installation, network access, hardware encoder or Image plugin.
+Transcode inspects local media, extracts video frames, converts video and standalone audio, and measures audio waveforms. It runs on demand as a separate native process. The executable contains the selected OxideAV software codecs and a WaveGraph ALAC decoder. It needs no external converter, FFmpeg installation, network access, hardware encoder or Image plugin.
 
-**Version 0.1.0** uses plugin format and protocol 1. The SDK, package reader and packer share [RustHost revision 19e35bfa](https://github.com/csd113/RustHost/blob/19e35bfa4c03722e05f3eafe1b7f02128082e3d5/docs/architecture/application-and-plugin-platform.md). Installation and media playback were exercised on Apple Silicon macOS. CI targets macOS and Linux on Arm64 and x86-64, plus Windows x64. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
+**Version 0.1.0** uses plugin format and protocol 1. The SDK, package reader and packer share [RustHost revision f1a31624](https://github.com/csd113/RustHost/blob/f1a31624b0aa224164b335ba6750328ce1f8a3c6/docs/architecture/application-and-plugin-platform.md). Installation and media playback were exercised on Apple Silicon macOS. CI targets macOS and Linux on Arm64 and x86-64, plus Windows x64. Packaging uses the same five targets. Check the [official catalogue](../README.md#installing-and-updating-one-plugin) for availability.
 
 ## Managed installation and updates
 
@@ -43,7 +43,7 @@ Use an empty private `OUTPUT_DIR`. Use `plugin disable rusthost-transcode` to st
 
 ## Jobs for applications
 
-Use the [app WIT](https://github.com/csd113/RustHost/blob/19e35bfa4c03722e05f3eafe1b7f02128082e3d5/wit/app.wit) and request only the operations the app needs. For example, a video upload and preview app can request an optional converter in `app.toml`.
+Use the [app WIT](https://github.com/csd113/RustHost/blob/f1a31624b0aa224164b335ba6750328ce1f8a3c6/wit/app.wit) and request only the operations the app needs. For example, a video upload and preview app can request an optional converter in `app.toml`.
 
 ```toml
 [[capabilities]]
@@ -75,20 +75,31 @@ Check ownership on every poll, cancellation and file response. Use `jobs::cancel
 | --- | --- | --- |
 | `rusthost-transcode.probe` | `{}` | Container, bytes, available timing and track metadata |
 | `rusthost-transcode.video` | `{"profile":"mp4-h264","quality":70,"max_height":720}` | One video file and its checked metadata |
+| `rusthost-transcode.frame` | `{"time_us":350000}` | One BMP in `media` with the decoded picture timestamp and dimensions |
 | `rusthost-transcode.audio` | `{"format":"mp3","bitrate_kbps":160}` | One recording and its checked metadata |
 | `rusthost-transcode.waveform` | `{"track":1,"bins":512}` | Peak and RMS arrays with timing, no file |
 
 Probe walks the container, headers and packets without decoding every picture. A later decode can still reject damaged data. [Media results](schemas/media.json) identify each present track by zero-based `track` and `codec`. Video includes coded and display dimensions, clockwise `rotation` in degrees, frame count and optional nominal `frame_rate`. Audio includes `sample_rate` in Hz and `channels`. Optional `duration_us` is presentation time in microseconds. Missing values indicate unavailable information. Variable frame timestamps take precedence over a nominal rate.
+
+## Video thumbnails with Image
+
+Grant the app `rusthost-transcode.frame` and [`rusthost-image.thumbnail`](../rusthost-image/README.md) separately. Submit the original video in `source`. After success pass the returned `media` file ID to Image in its `source` slot with, for example, `{"width":250,"height":250}`. Serve the WebP from Image's `image` slot after checking ownership. Transcode never calls Image or chooses an application fallback.
+
+[Frame selection](schemas/frame.json) uses the picture on screen at `time_us`, measured from video start. Omit the time for 10% of the video duration capped at one second. The target must precede the video end, even when the soundtrack runs longer. Transcode inspects the full container, then decodes from the first keyframe until it reaches or passes the target or drains the decoder. Later requests can cost as much as decoding the entire movie. [The result](schemas/frame-result.json) reports the selected decoded `pts_us`, which can precede the request, plus `width`, `height` and `bytes`.
+
+The intermediate file is a metadata-free 24-bit BMP (`image/bmp`). Rotation, pixel aspect and even rounding follow video conversion. The file costs 54 bytes plus three bytes per pixel with each row padded to four bytes. The writer checks the output grant before picture decoding. It accepts BT.601 or BT.709 matrices and full or limited range, defaulting to limited BT.601 when unspecified. PQ, HLG and other matrices are unsupported. Image handles final resizing and compression.
 
 ## Tested media
 
 | Source container | Video | Audio |
 | --- | --- | --- |
 | Non-fragmented MP4 | H.264 or H.265 | AAC-LC or none |
-| WebM | VP9 or AV1 | VP9 with Opus or Vorbis, AV1 with Vorbis |
-| Standalone MP4/M4A or ADTS | — | AAC-LC |
+| WebM | VP8, VP9 or AV1 | Opus, Vorbis or none |
+| Standalone MP4/M4A or ADTS | — | AAC-LC, plus MP4 waveform inputs below |
 | Single-stream Ogg | — | Opus or Vorbis |
-| MP3, native FLAC, RIFF/WAV | — | MPEG Layer III, FLAC or PCM16 respectively |
+| MPEG audio, native FLAC, RIFF/WAV | — | MP3, FLAC or PCM16, plus waveform inputs below |
+
+VP8 requires visible frames, an initial keyframe and unscaled, constant coded geometry. WebM display dimensions can specify a different aspect ratio.
 
 Use files with at most one video and one audio track. Use clear, progressive 8-bit 4:2:0 video, a keyframe at time zero, continuous audio and stable track properties. Even coded dimensions must be 16–2048 per axis and within the frame area limit. The nominal frame rate may be up to 120 fps. MP4 edits may align the first picture or trim AAC encoder delay and padding. Export a flattened movie before submitting cut footage. The plugin rejects unsupported trims, disabled tracks and invisible WebM blocks to avoid exposing hidden content.
 
@@ -104,7 +115,7 @@ Use `{}` for the default. HEVC requires an explicit per-job `{"profile":"mp4-h26
 
 [Video options](schemas/video.json) include `max_width` and `max_height` (16–2048). The picture is rotated once and fitted to the box without upscaling, with square pixels and even rounding. MP4 supports right-angle rotation and non-square pixels. The track size, pixel spacing and AVC or HEVC aspect information must agree. `quality` ranges from 1 to 100 (default 70, higher requests finer quantization). `gop` is the keyframe interval in frames (1–300, default 48). Only VP9 accepts `effort` (0–2, default 0). Higher effort costs more CPU. No target file size is implied.
 
-Standalone [audio](schemas/audio.json) requires a recording without video. Accept mono or stereo at 8, 12, 16, 22.05, 24, 32, 44.1 or 48 kHz, subject to the codec. Processing uses signed 16-bit interleaved PCM after decoding and trimming. Channel count is preserved. FLAC and WAV preserve these PCM samples at source rate. Lossy outputs and video soundtracks use 48 kHz. Raw ADTS does not carry an MP4 edit list, so encoder priming may be audible as leading delay.
+Standalone [audio](schemas/audio.json) conversion requires a recording without video. Its inputs remain AAC-LC, mono/stereo Opus, Vorbis, MP3, FLAC and PCM16 WAV. Accept mono or stereo at 8, 12, 16, 22.05, 24, 32, 44.1 or 48 kHz, subject to the codec. Processing uses signed 16-bit interleaved PCM after decoding and trimming. Channel count is preserved. FLAC and WAV preserve these PCM samples at source rate. Lossy outputs and video soundtracks use 48 kHz. Raw ADTS does not carry an MP4 edit list, so encoder priming may be audible as leading delay.
 
 | Audio `format` | Container and codec | File type |
 | --- | --- | --- |
@@ -120,7 +131,21 @@ Only MP3 takes `bitrate_kbps`. Choose 96, 128 (default), 160, 192, 256 or 320. T
 
 Request `{"bins":256}` for standalone audio. For video supply the exact `audio.track` returned by probe. [The envelope](schemas/envelope.json) has `track`, `sample_rate`, `samples` (sample frames per channel), `duration_us` rounded to the nearest microsecond, `bins`, `peak` and `rms`. Both arrays have one value per bin. Choose 1–8192 bins, up to the operator limit and the number of sample frames.
 
-For `N` frames and `B` bins, bin `i` covers frames from `ceil(i*N/B)` up to but excluding `ceil((i+1)*N/B)`. Divide either boundary by the sample rate for seconds from the start. The last bin ends at `N`. Normalize each signed sample by 32768. Peak is the largest absolute value across both channels. RMS is the square root of the mean square over all samples and channels in the bin. Silence yields zero, opposite phases retain their energy and values stay within [0, 1]. The packet scan counts samples even when the file omits a total. A single decode pass streams PCM into the bins and verifies the count.
+For `N` frames and `B` bins, bin `i` covers frames from `ceil(i*N/B)` up to but excluding `ceil((i+1)*N/B)`. Divide either boundary by the sample rate for seconds from the start. The last bin ends at `N`. Normalize each signed sample by 32768. Peak is the largest absolute value across all channels. RMS is the square root of the mean square over all samples and channels in the bin. Silence yields zero, opposite phases retain their energy and values stay within [0, 1]. The packet scan counts samples even when the file omits a total. A single decode pass streams PCM into the bins and verifies the count.
+
+### Waveform input coverage
+
+Compared with [RustChan’s processing reference](https://github.com/csd113/RustChan/blob/main/docs/media-capabilities.md#processing-reference), Transcode keeps its peak and RMS definitions instead of averaging channels first. The following additions support probe and waveform analysis at the rates above. Audio conversion and soundtrack encoding reject waveform-only tracks before writing. A caller can explicitly omit a soundtrack with `video_only`. A video waveform always requires the probed audio track index.
+
+| Input | Supported subset and limits |
+| --- | --- |
+| MPEG-1 Layer I or II | Standalone MP1 and MP2, mono or stereo. The OxideAV Layer I decoder also handles Layer II. Reject layer changes, bad protected frames and MPEG-2 low-rate extensions. |
+| WAV | Unsigned 8-bit, signed little-endian 24/32-bit and finite 32/64-bit IEEE float, mono or stereo. Extensible WAV requires matching valid and container depths, with a standard or unspecified channel mask. Analysis uses the common 16-bit scale. |
+| Apple Lossless | Mono or stereo ALAC in MP4/M4A, including an MP4 soundtrack. OxideAV checks the container and WaveGraph decodes each packet into bounded planes. Its sample count must match the packet clock. No CAF reader. |
+| Opus | Ogg or WebM, 48 kHz. Family 0 remains mono/stereo. Family 1 supports up to eight channels with every decoded channel represented once. Family 255 requires one coded stream. Mono/stereo mappings must be in order. Surround is waveform-only. No ambisonics or automatic downmix. |
+| HE-AAC v1 | MP4/M4A with explicitly signalled double-rate SBR, a 1024-sample LC core, 2048 decoded samples per packet and continuous timing. Probe reports `he-aac`. Simple edits can remove priming and padding. No parametric stereo, complex edits or guaranteed detection of implicit in-band SBR. |
+
+Speex and AC-3 remain unsupported. Ogg Speex lacks the explicit pre-skip used by this pipeline to align Opus, and the tested packet and granule counts did not establish an unambiguous trim. The evaluated OxideAV AC-3 decoder can conceal decode errors with silence without reporting them through the registry interface. Transcode has no FFmpeg fallback. The app decides whether to keep a validated original or show a placeholder.
 
 ## Operator controls
 
@@ -149,4 +174,4 @@ The plugin reads only approved job inputs. It creates a new file in private work
 - For `limit-exceeded`, inspect the duration, frame area, file size and output budget. A resize cannot lower the cost of decoding the original. For `queue-full`, wait for capacity before submitting again.
 - On cancellation or timeout, a codec call may finish its current frame before returning. RustHost can terminate an unresponsive process after five seconds. Never treat a partial file as a result. If unavailable, check installation, enablement, compatibility and the app's grant.
 
-The plugin source uses the [MIT license](LICENSE). [Third-party notices](licenses/THIRD-PARTY.txt) list exact dependency versions, source identifiers, license choices and texts. Review codec patent and distribution obligations separately for the intended use and jurisdictions, particularly H.264, HEVC, AAC and MP3. Distribution approval remains open.
+The plugin source uses the [MIT license](LICENSE). [Third-party notices](licenses/THIRD-PARTY.txt) list exact dependency versions, source identifiers, license choices and texts. Review codec patent and distribution obligations separately for the intended use and jurisdictions, particularly H.264, HEVC, AAC and MPEG audio. The notices include the MPL-2.0 text and exact source links for the unmodified WaveGraph crates. Distribution approval remains open.

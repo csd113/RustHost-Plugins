@@ -6,9 +6,11 @@ members = [
     "rusthost-arti",
     "rusthost-backup",
     "rusthost-dashboard",
+    "rusthost-documents",
     "rusthost-email",
     "rusthost-image",
     "rusthost-rustwave",
+    "rusthost-search",
     "rusthost-security",
     "rusthost-transcode",
 ]
