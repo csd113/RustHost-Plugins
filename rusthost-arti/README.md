@@ -146,8 +146,8 @@ On Windows, the plugin refuses reparse points for the record. New files inherit 
 | | |
 | --- | --- |
 | Plugin protocol | 1 |
-| RustHost SDK | revision `4a75a9986646f03f6d1a6bff6891531e6662c7a3` of the engine alpha |
-| Tested with | `rusthost-engine` from revision `4a75a9986646f03f6d1a6bff6891531e6662c7a3` on Apple Silicon macOS |
+| RustHost SDK | revision `58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c` of the engine alpha |
+| Tested with | `rusthost-engine` from revision `19e35bfa4c03722e05f3eafe1b7f02128082e3d5` on Apple Silicon macOS |
 | Arti | 0.49 |
 | Prepared targets | Linux and macOS on x86-64 and ARM64, Windows on x86-64 |
 
@@ -158,7 +158,7 @@ The plugin offers one operation, the service `rusthost-arti.onion-service`. Apps
 Build the program, then the package with RustHost's `rusthost-pack`:
 
 ```bash
-cargo build --locked --release -p rusthost-arti
+cargo build --locked --release --manifest-path rusthost-arti/Cargo.toml
 ```
 
 ```bash
@@ -174,13 +174,13 @@ rusthost-pack.exe plugin --manifest rusthost-arti/plugin.toml --binary target/re
 Tests run offline after Cargo has fetched the locked dependencies. Use `--all-features` as in CI to include the native package round trip alongside the connection, identity, forwarding and status tests. Only that test needs the package builder.
 
 ```bash
-cargo test --locked -p rusthost-arti --all-features
+cargo test --locked --manifest-path rusthost-arti/Cargo.toml --all-features
 ```
 
 Check the dependencies for known vulnerabilities in the plugin's folder, where [.cargo/audit.toml](.cargo/audit.toml) lists two approved exceptions with their reasons:
 
 ```bash
-(cd rusthost-arti && cargo audit --file ../Cargo.lock)
+(cd rusthost-arti && cargo audit --file Cargo.lock)
 ```
 
 The tests do not replace a visit through Tor. Before a release, install the package in a separate RustHost instance and open its address with a Tor client that shares nothing with it, such as Tor Browser.

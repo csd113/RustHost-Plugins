@@ -48,6 +48,7 @@ pub enum Headers {
     Avc(u8, Option<Aspect>),
     Hevc(u8, Option<Aspect>),
     Av1(Option<Box<oxideav_av1::SequenceHeader>>),
+    Vp8(bool),
     Vp9(Option<oxideav_vp9::ColorConfig>),
 }
 
@@ -83,6 +84,7 @@ impl Headers {
                     found.ok_or_else(bad_header)?,
                 ))
             }
+            "vp8" if data.is_empty() => Ok(Self::Vp8(false)),
             "vp9" => Ok(Self::Vp9(None)),
             "av1" => {
                 let mut found = None;
@@ -99,12 +101,36 @@ impl Headers {
     pub(super) const fn aspect(&self) -> Option<Aspect> {
         match self {
             Self::Avc(_, ratio) | Self::Hevc(_, ratio) => *ratio,
-            Self::Av1(_) | Self::Vp9(_) => None,
+            Self::Av1(_) | Self::Vp8(_) | Self::Vp9(_) => None,
         }
     }
 
     pub fn packet(&mut self, data: &[u8], size: Size) -> Result<()> {
         match self {
+            Self::Vp8(started) => {
+                let h = oxideav_vp8::Vp8FrameHeader::parse(data).map_err(|_e| bad_header())?;
+                let partition =
+                    usize::try_from(h.first_partition_size).map_err(|_e| bad_header())?;
+                if !h.show_frame
+                    || h.version > 3
+                    || (!*started && !h.key_frame)
+                    || partition == 0
+                    || partition + h.header_bytes_consumed > data.len()
+                {
+                    return Err(bad_header());
+                }
+                let unscaled = Some(oxideav_vp8::ScaleCode::None);
+                if h.key_frame
+                    && (h.width.map(u32::from) != Some(size.0)
+                        || h.height.map(u32::from) != Some(size.1)
+                        || h.horizontal_scale != unscaled
+                        || h.vertical_scale != unscaled)
+                {
+                    return Err(bad_header());
+                }
+                *started = true;
+                Ok(())
+            }
             Self::Vp9(color) => check_vp9(data, size, color),
             Self::Av1(seq) => check_obus(data, size, seq, false),
             Self::Avc(length, ratio) => check_nals(data, *length, false, size, *ratio),

@@ -1,19 +1,7 @@
 [workspace]
 resolver = "3"
-members = [
-    ".github/release-check",
-    "rusthost-acme",
-    "rusthost-arti",
-    "rusthost-backup",
-    "rusthost-dashboard",
-    "rusthost-email",
-    "rusthost-image",
-    "rusthost-rustwave",
-    "rusthost-security",
-    "rusthost-transcode",
-]
+members = [".github/release-check"]
 
-# Versions are deliberately absent: each plugin sets and releases its own.
 [workspace.package]
 edition = "2024"
 rust-version = "1.101.0"
@@ -21,8 +9,7 @@ license = "MIT"
 repository = "https://github.com/csd113/RustHost-Plugins"
 
 [workspace.dependencies]
-rusthost-package = { git = "https://github.com/csd113/RustHost", rev = "4a75a9986646f03f6d1a6bff6891531e6662c7a3" }
-rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "4a75a9986646f03f6d1a6bff6891531e6662c7a3" }
+rusthost-package = { git = "https://github.com/csd113/RustHost", rev = "58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c" }
 
 # Cargo's remapping reduces the build-machine paths embedded in programs, on a
 # best-effort basis only: still check release artifacts for paths. Never publish
@@ -30,7 +17,7 @@ rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "4a75a9986
 [profile.release]
 trim-paths = "object"
 
-# Every member inherits this policy with `[lints] workspace = true`.
+# CI compares each independent plugin’s lint policy and release profile with these settings.
 [workspace.lints.rust]
 warnings = { level = "deny", priority = -1 }
 unsafe_code = "forbid"

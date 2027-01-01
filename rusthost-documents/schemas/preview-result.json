@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "pages": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Pages in the document."
+    },
+    "first_page": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "processed_pages": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "next_page": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Set if the job stopped at the page limit before the end of the request."
+    },
+    "images": {
+      "type": "array",
+      "description": "The size of each picture, in the order of the output files.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ]
+      }
+    },
+    "incomplete": {
+      "type": "boolean",
+      "description": "Some fonts or images could not be drawn."
+    }
+  },
+  "required": [
+    "pages",
+    "first_page",
+    "processed_pages",
+    "images",
+    "incomplete"
+  ]
+}

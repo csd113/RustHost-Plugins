@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "archive": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 255,
+      "description": "File name from rusthost-backup.list"
+    }
+  },
+  "required": [
+    "archive"
+  ],
+  "additionalProperties": false
+}

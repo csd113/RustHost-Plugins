@@ -1,0 +1,84 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "Shown at the top and in the properties of the file."
+    },
+    "page_size": {
+      "type": "string",
+      "enum": [
+        "a4",
+        "letter"
+      ],
+      "default": "a4"
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "heading",
+              "paragraph",
+              "list",
+              "table",
+              "code",
+              "rule",
+              "page-break"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "For a heading, a paragraph or code."
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6,
+            "description": "For a heading."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "For a list."
+          },
+          "ordered": {
+            "type": "boolean",
+            "description": "For a list."
+          },
+          "header": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "For a table."
+          },
+          "rows": {
+            "type": "array",
+            "description": "For a table.",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      }
+    }
+  },
+  "required": [
+    "blocks"
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "max_input_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "Document size",
+      "description": "Largest PDF.",
+      "default": 33554432,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    },
+    "max_output_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "title": "Output size",
+      "description": "Most bytes one job may write, also subject to the job limit.",
+      "default": 67108864,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    },
+    "max_memory_bytes": {
+      "type": "integer",
+      "minimum": 67108864,
+      "title": "Memory",
+      "description": "Most memory the worker of one job may allocate. A job that needs more fails.",
+      "default": 1073741824,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    },
+    "max_pages": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000,
+      "title": "Pages",
+      "description": "Most pages one job processes or creates.",
+      "default": 200,
+      "x-unit": "pages",
+      "x-apply": "next-job"
+    },
+    "max_markdown_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4194304,
+      "title": "Markdown size",
+      "description": "Largest Markdown file.",
+      "default": 131072,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    },
+    "max_html_bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16777216,
+      "title": "Markdown preview size",
+      "description": "Largest HTML preview.",
+      "default": 524288,
+      "x-unit": "bytes",
+      "x-apply": "next-job"
+    }
+  },
+  "required": []
+}

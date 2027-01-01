@@ -54,6 +54,9 @@ pub fn audio(call: &Call, args: AudioRequest) -> Result<Media> {
         ));
     }
     let source = info.audio.ok_or_else(missing)?;
+    if source.waveform_only() {
+        return Err(unsupported("This recording supports waveforms only"));
+    }
     let recording = Recording {
         file: &file,
         context: &ctx,
@@ -120,6 +123,11 @@ pub fn video(call: &Call, args: VideoRequest) -> Result<Media> {
         .video
         .ok_or_else(|| unsupported("A video track is required"))?;
     let sound = info.audio.filter(|_| !args.video_only);
+    if sound.is_some_and(Audio::waveform_only) {
+        return Err(unsupported(
+            "Cannot convert this soundtrack without losing audio information",
+        ));
+    }
     let size = Size::fit(source, args.max_width, args.max_height)?;
     let (container, name, mime) = args.profile.target();
     let mut output = Output::create(&job, name, mime)?;

@@ -1,0 +1,16 @@
+# Replaces the workspace's clippy.toml for this plugin, so its rules are repeated.
+await-holding-invalid-types = [
+    { path = "tokio::sync::watch::Ref", reason = "Clone the value before awaiting." },
+]
+
+disallowed-methods = [
+    { path = "std::env::args", reason = "Use args_os and reject non-UTF-8 input without panicking." },
+    { path = "tokio::sync::Mutex::blocking_lock", reason = "Use lock().await on runtime workers." },
+    { path = "tokio::sync::RwLock::blocking_read", reason = "Use read().await on runtime workers." },
+    { path = "tokio::sync::RwLock::blocking_write", reason = "Use write().await on runtime workers." },
+]
+
+# hayro 0.10 (reads PDF) and krilla 0.8 (writes PDF) need different releases of
+# these crates for fonts and compression. Review with every update of them.
+# phf_macros 0.13 requires syn 2 while serde_derive requires syn 3.
+allowed-duplicate-crates = ["font-types", "miniz_oxide", "read-fonts", "skrifa", "syn"]

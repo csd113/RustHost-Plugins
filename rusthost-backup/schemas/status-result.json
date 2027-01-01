@@ -1,0 +1,40 @@
+{
+  "type": "object",
+  "properties": {
+    "running": {
+      "type": "boolean"
+    },
+    "recovery_needed": {
+      "type": "boolean"
+    },
+    "destination": {
+      "type": "string"
+    },
+    "site": {
+      "type": "string",
+      "enum": [
+        "static",
+        "app",
+        "awaiting-approval",
+        "unavailable"
+      ]
+    },
+    "app": {
+      "type": "string"
+    },
+    "app_data": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "running",
+    "recovery_needed",
+    "destination",
+    "site",
+    "app_data"
+  ],
+  "additionalProperties": false
+}

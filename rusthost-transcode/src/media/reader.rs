@@ -42,7 +42,9 @@ impl Reader {
                 ogg.set_max_packet_bytes(MAX_PACKET);
                 Self::Ogg(Box::new(ogg))
             }
-            Container::Mp3 => Self::Mp3(Box::new(Mp3Demuxer::open(file).map_err(decode_error)?)),
+            Container::Mp1 | Container::Mp2 | Container::Mp3 => {
+                Self::Mp3(Box::new(Mp3Demuxer::open(file).map_err(decode_error)?))
+            }
             _ => Self::Other(
                 ctx.containers
                     .open_demuxer(format.name(), file, codecs)

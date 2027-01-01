@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "properties": {
+    "archive": {
+      "type": "string"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "files": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "skipped": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Links and special files in the site folder that were left out"
+    }
+  },
+  "required": [
+    "archive",
+    "bytes",
+    "files",
+    "skipped"
+  ],
+  "additionalProperties": false
+}

@@ -6,23 +6,25 @@ set -euo pipefail
 : "${RELEASE_TOOLS:?}"
 umask 077
 mkdir "$RELEASE_TOOLS"
-revision=4a75a9986646f03f6d1a6bff6891531e6662c7a3
+revision=58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c
 repository=https://github.com/csd113/RustHost
 # A local reader and an installed CLI do not share a Cargo resolution.
 # Refuse to mix revisions even if each would build on its own.
-cargo metadata --locked --no-deps --format-version 1 |
-  jq -e --arg source "git+$repository?rev=$revision" '
-    [.packages[].dependencies[] | select(.name == "rusthost-package" or .name == "rusthost-plugin")] as $deps |
+for manifest in Cargo.toml rusthost-*/Cargo.toml; do
+  cargo metadata --manifest-path "$manifest" --locked --no-deps --format-version 1
+done | jq -se --arg source "git+$repository?rev=$revision" '
+    [.[].packages[].dependencies[] | select(.name == "rusthost-package" or .name == "rusthost-plugin")] as $deps |
     ([$deps[].name] | unique) == ["rusthost-package", "rusthost-plugin"] and
     all($deps[]; .source == $source) and
-    any(.packages[]; .name == "release-check" and
+    any(.[].packages[]; .name == "release-check" and
       any(.dependencies[]; .name == "rusthost-package" and .kind == null))
   ' >/dev/null
 cargo build --release --locked -p release-check
-target/release/release-check toml <Cargo.lock |
-  jq -e --arg source "git+$repository?rev=$revision#$revision" '
-    [.package[] | select(.name == "rusthost-package" or .name == "rusthost-plugin")] as $deps |
-    ([$deps[].name] | sort) == ["rusthost-package", "rusthost-plugin"] and
+for lock in Cargo.lock rusthost-*/Cargo.lock; do
+  target/release/release-check toml <"$lock"
+done | jq -se --arg source "git+$repository?rev=$revision#$revision" '
+    [.[].package[] | select(.name == "rusthost-package" or .name == "rusthost-plugin")] as $deps |
+    ([$deps[].name] | unique) == ["rusthost-package", "rusthost-plugin"] and
     all($deps[]; .source == $source)
   ' >/dev/null
 # Cargo installs a Git checkout as a path crate. Include its revision in

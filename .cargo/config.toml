@@ -1,0 +1,3 @@
+# Reuse build artifacts across independent plugin workspaces.
+[build]
+target-dir = "target"

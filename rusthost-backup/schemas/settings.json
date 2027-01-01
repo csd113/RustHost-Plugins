@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "destination": {
+      "type": "string",
+      "default": "",
+      "maxLength": 1024,
+      "title": "Backup folder",
+      "description": "Absolute path of an existing private folder outside the data folder, such as on an external disk. Empty for the folder backups in the data folder.",
+      "x-apply": "next-job"
+    }
+  },
+  "additionalProperties": false
+}

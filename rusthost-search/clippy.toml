@@ -1,0 +1,17 @@
+# Replaces the workspace's clippy.toml for this plugin, so its rules are repeated.
+await-holding-invalid-types = [
+    { path = "tokio::sync::watch::Ref", reason = "Clone the value before awaiting." },
+]
+
+disallowed-methods = [
+    { path = "std::env::args", reason = "Use args_os and reject non-UTF-8 input without panicking." },
+    { path = "tokio::sync::Mutex::blocking_lock", reason = "Use lock().await on runtime workers." },
+    { path = "tokio::sync::RwLock::blocking_read", reason = "Use read().await on runtime workers." },
+    { path = "tokio::sync::RwLock::blocking_write", reason = "Use write().await on runtime workers." },
+]
+
+# Tantivy 0.27 needs rand 0.9 and fs4 0.13, which use older versions of these
+# crates than tempfile 3.27. No direct dependency of this plugin adds one.
+# Review the list with every Tantivy update.
+# zerocopy-derive 0.8 requires syn 2 while async-trait requires syn 3.
+allowed-duplicate-crates = ["getrandom", "r-efi", "syn", "windows-sys"]

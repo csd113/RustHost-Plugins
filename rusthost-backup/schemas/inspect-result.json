@@ -1,0 +1,84 @@
+{
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "created": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "static",
+        "app",
+        "app-data"
+      ]
+    },
+    "app": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "publisher": {
+          "type": "string"
+        },
+        "plugins": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "plugins"
+      ],
+      "additionalProperties": false
+    },
+    "plugins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "sensitive": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "app-secrets",
+          "tls",
+          "onion-identity"
+        ]
+      }
+    }
+  },
+  "required": [
+    "format",
+    "created",
+    "kind",
+    "plugins",
+    "sensitive"
+  ],
+  "additionalProperties": false
+}
