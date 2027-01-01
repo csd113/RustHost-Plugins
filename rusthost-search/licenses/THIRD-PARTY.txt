@@ -8,10 +8,10 @@ the selected terms. Text IDs refer to the license and notice sections below.
 Crate | Version | Source pin | License | Text IDs
 aho-corasick | 1.1.5 | c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba | MIT | 154c1af2b38e
 arc-swap | 1.9.5 | 84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5 | MIT | 0f1d575cfca3
-async-trait | 0.1.92 | 82f6aeea286b8eb4dd3431a1be1b59d290ace00f5bfd8e2a159bc2a05e2c1667 | MIT OR Apache-2.0 | 30fefc3a7d6a
+async-trait | 0.1.96 | 6491e096401d419d2abba99a285e935e36e791093ff7cb9ce1fc2f45ee595ae6 | MIT OR Apache-2.0 | 30fefc3a7d6a
 autocfg | 1.5.2 | 107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c | MIT | 99afaa30c178
 base64 | 0.23.1 | ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5 | MIT | 2ff8d9734312
-bitflags | 2.13.2 | 3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06 | MIT OR Apache-2.0 | 14435fbcd271
+bitflags | 2.13.4 | c2d47281998f4d2ec3a63acf067df95af90e24463102b0e318f2bc3a979722cf | MIT OR Apache-2.0 | 14435fbcd271
 bitpacking | 0.9.3 | 96a7139abd3d9cebf8cd6f920a389cf3dc9576172e32f4563f188cae3c3eb019 | MIT | c8078383cdd8
 bon | 3.11.0 | 7ed3b5bb051fa6dea4d3c76a53381fc77e0db320d30da832cdd1d5c1257b2206 | MIT | b319bdb49677
 bon-macros | 3.11.0 | 7b8a07831e6b0d9038b116b052b6534bfb96d7a2363c77dcb3a141368bec7b42 | MIT | b319bdb49677
@@ -29,7 +29,7 @@ darling_core | 0.24.1 | 6837e2cf7485aaae18f86181d2f0e9a7ed297a025e220aeabf63fdeb
 darling_macro | 0.24.1 | 2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785 | MIT | cc8f3c8ab396
 datasketches | 0.5.0 | 11c0bd7d22989969a619bae09147b992a6aa7f31dd4f9d9af6345f533744781f | Apache-2.0 | 6762383a60b7,4bfcdb511f37
 deranged | 0.5.9 | 9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e | MIT OR Apache-2.0 | 1b66e3be6894
-downcast-rs | 2.0.2 | 117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc | MIT OR Apache-2.0 | 32979a7dea17
+downcast-rs | 2.0.3 | d0eaaf739237e9374ec2c82fa543bf1f14f3fad8554753bdd263482de7ade9c3 | MIT OR Apache-2.0 | 32979a7dea17
 either | 1.19.0 | 0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be | MIT OR Apache-2.0 | fdd1c2117bcf
 erased-serde | 0.4.12 | 8c54bb9649de9c5a40d6b8cca14d0f3d5e785b4351af73ba52de5e3b98809075 | MIT | 30fefc3a7d6a
 errno | 0.3.15 | e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776 | MIT OR Apache-2.0 | 7f91c2a4eddb
@@ -47,7 +47,7 @@ getrandom | 0.4.4 | 5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d18
 hashbrown | 0.17.2 | 735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc | MIT OR Apache-2.0 | ae9791f02f2b
 htmlescape | 0.3.1 | e9025058dae765dee5070ec375f591e2ba14638c63feff74f13805a72e523163 | Apache-2.0 | b1c08ec8db26
 ident_case | 1.0.1 | b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39 | MIT/Apache-2.0 | 1847e0e06981
-inventory | 0.3.27 | 5e1441be27a32db5bbd5cc938e6f105fb6b3b89a00b89640c85faed43d1287fe | MIT OR Apache-2.0 | 30fefc3a7d6a
+inventory | 0.3.29 | 788ca6fc4011e5807409aa60950a718845b4e834e6d6aa65163a23a576bc6a41 | MIT OR Apache-2.0 | 30fefc3a7d6a
 itertools | 0.14.0 | 2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285 | MIT | fdd1c2117bcf
 itoa | 1.0.19 | 3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4 | MIT OR Apache-2.0 | 30fefc3a7d6a
 levenshtein_automata | 0.2.1 | 0c2cdeb66e45e9f36bfad5bbdb4d2384e70936afbee843c6f6543f0c551ebb25 | MIT | bd2b7083ef1b
@@ -71,8 +71,8 @@ ownedbytes | 0.9.0 | 2fbd56f7631767e61784dc43f8580f403f4475bd4aaa4da003e6295e1ba
 pin-project-lite | 0.2.19 | f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe | Apache-2.0 OR MIT | 30fefc3a7d6a
 powerfmt | 0.2.1 | 4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958 | MIT OR Apache-2.0 | 6e972f314e81
 ppv-lite86 | 0.2.21 | 85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9 | MIT OR Apache-2.0 | b2a541f10560
-prettyplease | 0.3.1 | 8028fe432c062400a200c8de24e184a5ef286b7430d4405f5bbf99d03bb1d642 | MIT | 30fefc3a7d6a
-proc-macro2 | 1.0.107 | 985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9 | MIT OR Apache-2.0 | 30fefc3a7d6a
+prettyplease | 0.3.2 | 34578cb2432d558ff01ef44f21674a72cdce9992b1ee50048d0f27c8f7ffdf40 | MIT | 30fefc3a7d6a
+proc-macro2 | 1.0.113 | 00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229 | MIT OR Apache-2.0 | 30fefc3a7d6a
 quote | 1.0.47 | 1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001 | MIT OR Apache-2.0 | 30fefc3a7d6a
 rand | 0.9.5 | b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41 | MIT | cc367a7134c2,2411d70acb18
 rand_chacha | 0.9.0 | d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb | MIT | cc367a7134c2,2411d70acb18
@@ -92,14 +92,14 @@ serde | 1.0.230 | 8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7
 serde-tuple-vec-map | 1.0.1 | a04d0ebe0de77d7d445bb729a895dcb0a288854b267ca85f030ce51cdc578c82 | MIT | 16f01125aba0
 serde_core | 1.0.230 | 10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28 | MIT OR Apache-2.0 | 30fefc3a7d6a
 serde_derive | 1.0.230 | b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e | MIT OR Apache-2.0 | 30fefc3a7d6a
-serde_json | 1.0.157 | debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc | MIT OR Apache-2.0 | 30fefc3a7d6a
+serde_json | 1.0.158 | 32677bed4724cf5acfc0a6e253be59bdf934239bd35e0e5f7c67966db69bf39a | MIT OR Apache-2.0 | 30fefc3a7d6a
 serde_spanned | 1.1.3 | 9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782 | MIT OR Apache-2.0 | 4498464c2864
 sketches-ddsketch | 0.4.2 | e53e2f8d4e9c692f23a90208fad6a64862f413e286d533f1f649f160e2d5caee | Apache-2.0 | b1c08ec8db26
 slab | 0.4.12 | 0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5 | MIT | 12c7116c4425
-smallvec | 1.16.7 | a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b | MIT OR Apache-2.0 | 7f194ae45c25
+smallvec | 1.16.8 | b6aa7f1a21ff270100763253ce249fb77ec7838eb9cf1607f9ce5c900478484e | MIT OR Apache-2.0 | 7f194ae45c25
 stable_deref_trait | 1.2.1 | 6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596 | MIT OR Apache-2.0 | 5e05b024f653
 strsim | 0.11.1 | 7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f | MIT | 8fd8980cab89
-syn | 3.0.10 | 4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79 | MIT OR Apache-2.0 | 30fefc3a7d6a
+syn | 3.0.15 | 6748d478e5cb88a3b8c8c10c8fc0923473780cb4dd5daab8a4218d868aa75347 | MIT OR Apache-2.0 | 30fefc3a7d6a
 tantivy | 0.27.0 | ad1ebacf6bc124b741ffbfb088f9835cb55e1e2ff57e182e9219e3efa1377b97 | MIT | fb895ebbf520,b8ccc81e4f5b
 tantivy-bitpacker | 0.27.0 | 2c803ac72b3356f48fe4a399a03e058addd5c94e793e0bb7c6bcc224b238fcd7 | MIT | fb895ebbf520,b8ccc81e4f5b
 tantivy-columnar | 0.27.0 | 95101fe3dd4a76156bdeff8d14ad41c547f2c1bce7ee0d23fdb6f95599f312ec | MIT | fb895ebbf520,b8ccc81e4f5b
@@ -110,8 +110,8 @@ tantivy-sstable | 0.27.0 | 9d6b3567417750e8aeb6e7c9c5ae8701376c07c06d51991050825
 tantivy-stacker | 0.27.0 | c4213e34acf53de44ab4778aafec3c6800a781be6a7c1906579acdc23c114d94 | MIT | fb895ebbf520,b8ccc81e4f5b
 tantivy-tokenizer-api | 0.7.0 | eac258c2c6390673f2685813afeeafcb8c4e0ee7de8dd3fc46838dcc37263f98 | MIT | fb895ebbf520,b8ccc81e4f5b
 tempfile | 3.27.0 | 32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd | MIT OR Apache-2.0 | 7bdd5c5e8ad0
-thiserror | 2.0.24 | c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6 | MIT OR Apache-2.0 | 30fefc3a7d6a
-thiserror-impl | 2.0.24 | a34eeede7ab47a68da2c8682932c532f95f05d48040854615b1abea0beb3f2a1 | MIT OR Apache-2.0 | 30fefc3a7d6a
+thiserror | 2.0.31 | 57fbff919f794f6ba95147b59dae8081ef492bc1074df2c8b37ce353e448a76c | MIT OR Apache-2.0 | 30fefc3a7d6a
+thiserror-impl | 2.0.31 | 297f3dfdf5dc109245ee931890ac18b1c6f7402c64f9d30f011c9130f85afe1e | MIT OR Apache-2.0 | 30fefc3a7d6a
 time | 0.3.55 | cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134 | MIT OR Apache-2.0 | 7fdbca77dec6
 time-core | 0.1.9 | 9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109 | MIT OR Apache-2.0 | 7fdbca77dec6
 toml | 1.2.3+spec-1.1.0 | 26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073 | MIT OR Apache-2.0 | 4498464c2864
@@ -124,7 +124,7 @@ typetag-impl | 0.2.23 | f153acc4e99a5f2a5aefa09fb078be54e26271b2813f6041200b224c
 unicode-ident | 1.0.27 | a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563 | (MIT OR Apache-2.0) AND Unicode-3.0 | 30fefc3a7d6a,361d79129578
 unwrap-infallible | 1.0.0 | e497bb1f828cc9fb236722c2eaa100dcf201563f38f4da6252357a59037adf31 | MIT | b5487e37b1b0
 utf8-ranges | 1.0.5 | 7fcfc827f90e53a02eaef5e535ee14266c1d569214c6aa70133a624d8a3164ba | MIT | 154c1af2b38e
-uuid | 1.30.0 | 22fba122fa19a06b197404c06a270ca3f71336b6be37e3caacbb1f8060bd844b | MIT | 11cd7e6caed4
+uuid | 1.30.1 | d565c3f46bc4b62bdbff868a5e8625e36af4ec6e6f1d95e4a0a224166335fdb7 | MIT | 11cd7e6caed4
 winapi | 0.3.9 | 5c839a674fcd7a98952e593242ea400abe93992746761e38641405d28b00f419 | MIT/Apache-2.0 | 2d0114559617
 windows-link | 0.2.1 | f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5 | MIT OR Apache-2.0 | 783829b43aac,ff82c90f8494
 windows-sys | 0.59.0 | 1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b | MIT OR Apache-2.0 | 783829b43aac,ff82c90f8494
