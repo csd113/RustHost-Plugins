@@ -2566,6 +2566,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxideav-mp1"
+version = "0.0.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "19eabd7ac999247db163c59763efc6cf30fd90c322fe29338b00104ef39a2c6e"
+dependencies = [
+ "oxideav-core",
+]
+
+[[package]]
 name = "oxideav-mp3"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2612,6 +2621,15 @@ checksum = "2d35f45857cc041c2c4944c1c1ba51a9ff82306d396b52e3aa44624ef3a80eb1"
 dependencies = [
  "oxideav-core",
  "oxideav-ogg",
+]
+
+[[package]]
+name = "oxideav-vp8"
+version = "0.2.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b2b1d494d497eb9d52f4ebdbcd88ddde7e2338ab9aa6d93524170c301de7166"
+dependencies = [
+ "oxideav-core",
 ]
 
 [[package]]
@@ -3383,15 +3401,18 @@ dependencies = [
  "oxideav-h264",
  "oxideav-h265",
  "oxideav-mkv",
+ "oxideav-mp1",
  "oxideav-mp3",
  "oxideav-mp4",
  "oxideav-ogg",
  "oxideav-opus",
  "oxideav-vorbis",
+ "oxideav-vp8",
  "oxideav-vp9",
  "rusthost-plugin",
  "serde",
  "serde_json",
+ "wavegraph-alac",
 ]
 
 [[package]]
@@ -5631,6 +5652,21 @@ checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "wavegraph-alac"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f99cd3815c597aa495938b2280e51577ad026aec627178d87b56dbba89d2089c"
+dependencies = [
+ "wavegraph-codec",
+]
+
+[[package]]
+name = "wavegraph-codec"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "810e155771e905d6dd2c03c927f69abd41fd1db3eba386280ce0f7887dc9a472"
 
 [[package]]
 name = "weak-table"
