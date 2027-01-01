@@ -1,6 +1,7 @@
 //! One bounded packet walk powers inspection, progress denominators, trimming
 //! and final verification. A conversion reopens the same read-only descriptor.
 
+mod alac;
 mod bounds;
 mod picture;
 mod reader;
@@ -30,6 +31,7 @@ pub fn context() -> RuntimeContext {
     oxideav_h264::register(&mut ctx);
     oxideav_h265::register(&mut ctx);
     oxideav_av1::register(&mut ctx);
+    oxideav_vp8::register(&mut ctx);
     oxideav_vp9::register(&mut ctx);
     oxideav_aac::register(&mut ctx);
     oxideav_opus::register(&mut ctx);
@@ -48,6 +50,8 @@ pub enum Container {
     Webm,
     Mp4,
     Ogg,
+    Mp1,
+    Mp2,
     Mp3,
     Flac,
     Wav,
@@ -60,6 +64,8 @@ impl Container {
             Self::Webm => "webm",
             Self::Mp4 => "mp4",
             Self::Ogg => "ogg",
+            Self::Mp1 => "mp1",
+            Self::Mp2 => "mp2",
             Self::Mp3 => "mp3",
             Self::Flac => "flac",
             Self::Wav => "wav",
@@ -139,6 +145,17 @@ pub fn decoder(
     ctx: &RuntimeContext,
     stream: &StreamInfo,
 ) -> Result<Box<dyn Decoder>> {
+    match stream.params.codec_id.as_str() {
+        "alac" => return alac::decoder(&stream.params),
+        // The MPEG-1 decoder handles both layers, with one interleaved
+        // S16 frame per packet. Its registry entry only advertises Layer I.
+        "mp1" | "mp2" => {
+            return Ok(Box::new(oxideav_mp1::Mp1Decoder::new(
+                stream.params.codec_id.clone(),
+            )));
+        }
+        _ => (),
+    }
     let mut params = stream.params.clone();
     params.limits = DecoderLimits::default()
         .with_max_pixels_per_frame(u64::from(job.settings.pixels))
@@ -196,6 +213,12 @@ pub fn inspect(job: &Job<'_>, ctx: &RuntimeContext, file: &File) -> Result<Media
         }
     }
     scan(job, &mut reader, &mut info, headers.as_mut(), sound)?;
+    // The MP3 demuxer handles all three layers. Report the actual one.
+    match info.audio.map(|a| a.codec) {
+        Some("mp1") => info.container = Container::Mp1,
+        Some("mp2") => info.container = Container::Mp2,
+        _ => (),
+    }
     Ok(info)
 }
 
@@ -214,6 +237,7 @@ impl Video {
         let codec = match (container, p.codec_id.as_str()) {
             (Container::Mp4, "h264") => "h264",
             (Container::Mp4, "h265") => "h265",
+            (Container::Webm, "vp8") => "vp8",
             (Container::Webm, "vp9") => "vp9",
             (Container::Webm, "av1") => "av1",
             _ => return Err(unsupported("Unsupported video track")),
@@ -282,6 +306,14 @@ impl Video {
 }
 
 impl Audio {
+    pub fn waveform_only(self) -> bool {
+        self.channels > 2
+            || !matches!(
+                self.codec,
+                "aac" | "opus" | "vorbis" | "flac" | "mp3" | "pcm_s16le"
+            )
+    }
+
     // During inspection a container may lack a sample total. A completed
     // packet walk must establish one before any decoder can emit PCM.
     pub fn samples(self) -> Result<u32> {
@@ -296,18 +328,41 @@ impl Audio {
         sound: &mut recording::Checks,
     ) -> Result<Self> {
         let p = &stream.params;
+        let sample_rate = p.sample_rate.ok_or_else(bad_track)?;
+        let channels = p.channels.ok_or_else(bad_track)?;
         let codec = match (container, p.codec_id.as_str()) {
-            (Container::Mp4 | Container::Adts, "aac") => "aac",
+            (Container::Mp4 | Container::Adts, "aac") => recording::aac(
+                &p.extradata,
+                channels,
+                sample_rate,
+                container == Container::Mp4,
+            )?,
             (Container::Webm | Container::Ogg, "opus") => "opus",
             (Container::Webm | Container::Ogg, "vorbis") => "vorbis",
             (Container::Flac, "flac") => "flac",
+            (Container::Mp4, "alac") => "alac",
+            (Container::Mp3, "mp1") => "mp1",
+            (Container::Mp3, "mp2") => "mp2",
             (Container::Mp3, "mp3") => "mp3",
-            (Container::Wav, "pcm_s16le") => "pcm_s16le",
+            (Container::Wav, _) => {
+                use oxideav_core::SampleFormat;
+                let format = oxideav_basic::pcm::native_sample_format_for(&p.codec_id)
+                    .ok_or_else(bad_track)?;
+                sound.pcm_stride = format.bytes_per_sample() * usize::from(channels);
+                match format {
+                    SampleFormat::U8 => "pcm_u8",
+                    SampleFormat::S16 => "pcm_s16le",
+                    SampleFormat::S24 => "pcm_s24le",
+                    SampleFormat::S32 => "pcm_s32le",
+                    SampleFormat::F32 => "pcm_f32le",
+                    SampleFormat::F64 => "pcm_f64le",
+                    _ => return Err(bad_track()),
+                }
+            }
             _ => return Err(unsupported("Unsupported audio track")),
         };
-        let sample_rate = p.sample_rate.ok_or_else(bad_track)?;
-        let channels = p.channels.ok_or_else(bad_track)?;
-        if !(1..=2).contains(&channels)
+        let max_channels = if codec == "opus" { 8 } else { 2 };
+        if !(1..=max_channels).contains(&channels)
             || !matches!(
                 sample_rate,
                 8000 | 12000 | 16000 | 22050 | 24000 | 32000 | 44100 | 48000

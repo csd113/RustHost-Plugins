@@ -264,7 +264,7 @@ fn wav(input: &mut Reader, end: u64) -> Result<()> {
                 return Err(limit("Excessive WAV metadata"));
             }
             if &tag == b"fmt " {
-                if alignment.is_some() || !(16..=18).contains(&length) {
+                if alignment.is_some() || !matches!(length, 16 | 18 | 40) {
                     return Err(unsupported("Expected one PCM format description"));
                 }
                 let encoding = u16::from_le_bytes(read(input)?);
@@ -273,13 +273,32 @@ fn wav(input: &mut Reader, end: u64) -> Result<()> {
                 let bytes_per_second = u32::from_le_bytes(read(input)?);
                 let align = u16::from_le_bytes(read(input)?);
                 let bits = u16::from_le_bytes(read(input)?);
-                if encoding != 1
-                    || bits != 16
+                let format = match (encoding, length) {
+                    (0xfffe, 40) => {
+                        let extra = u16::from_le_bytes(read(input)?);
+                        let valid = u16::from_le_bytes(read(input)?);
+                        let mask = u32::from_le_bytes(read(input)?);
+                        let subtype = u16::from_le_bytes(read(input)?);
+                        if extra != 22
+                            || valid != bits
+                            || !matches!((channels, mask), (_, 0) | (1, 4) | (2, 3))
+                            || read::<14>(input)?
+                                != [0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113]
+                        {
+                            return Err(unsupported("Invalid extensible PCM format"));
+                        }
+                        subtype
+                    }
+                    (_, 16) => encoding,
+                    (_, 18) if read::<2>(input)? == [0, 0] => encoding,
+                    _ => return Err(truncated()),
+                };
+                if !matches!((format, bits), (1, 8 | 16 | 24 | 32) | (3, 32 | 64))
                     || !(1..=2).contains(&channels)
-                    || align != 2 * channels
+                    || align != (bits / 8) * channels
                     || rate.checked_mul(u32::from(align)) != Some(bytes_per_second)
                 {
-                    return Err(unsupported("Expected interleaved mono or stereo PCM16 WAV"));
+                    return Err(unsupported("Expected interleaved mono or stereo PCM WAV"));
                 }
                 alignment = Some(u64::from(align));
             }

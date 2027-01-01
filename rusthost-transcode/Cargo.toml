@@ -39,3 +39,7 @@ oxideav-basic = "0.0.14"
 oxideav-mp3 = "0.1.5"
 oxideav-flac = "0.0.16"
 oxideav-audio-filter = "0.2.0"
+# Last VP8 release using the same oxideav-core 0.1 registry as the pipeline.
+oxideav-vp8 = "=0.2.12"
+oxideav-mp1 = "0.0.8"
+wavegraph-alac = "0.3.0"

@@ -5,6 +5,28 @@ use super::{Audio, bad_track};
 use crate::job::{Result, decode_error, limit, unsupported};
 use oxideav_core::{Packet, bits::BitReaderLsb};
 
+pub(super) fn aac(data: &[u8], channels: u16, rate: u32, mp4: bool) -> Result<&'static str> {
+    let (asc, _) = oxideav_aac::asc::AudioSpecificConfig::parse(data).map_err(|_e| bad_track())?;
+    if asc.aot != 2
+        || asc.ga_body.frame_length.samples() != 1024
+        || asc.ga_body.depends_on_core_coder
+        || asc.ps_present
+        || u16::from(asc.channel_configuration) != channels
+    {
+        return Err(bad_track());
+    }
+    match asc.sbr_present {
+        true if mp4
+            && asc.sample_rate.checked_mul(2) == Some(rate)
+            && asc.extension_sample_rate == Some(rate) =>
+        {
+            Ok("he-aac")
+        }
+        false if asc.sample_rate == rate => Ok("aac"),
+        _ => Err(unsupported("Unsupported AAC timing or extension")),
+    }
+}
+
 impl Checks {
     pub fn headers(&mut self, codec: &str, data: &[u8], channels: u16, rate: u32) -> Result<u32> {
         let mut decoder_skip = 0;
@@ -13,21 +35,30 @@ impl Checks {
                 let head =
                     oxideav_opus::opus_head::OpusHead::parse(data).map_err(|_e| bad_track())?;
                 decoder_skip = u32::from(head.pre_skip);
-                head.mapping_family == 0
+                let map = &head.mapping;
+                self.opus_streams = map.stream_count;
+                // A permutation keeps all decoded channels represented. Reject
+                // muted, duplicated or unused channels and ambisonic mappings.
+                let complete = u16::from(map.stream_count) + u16::from(map.coupled_count)
+                    == channels
+                    && (0..head.channel_count).all(|i| map.mapping.contains(&i));
+                let identity = map.mapping.iter().copied().eq(0..head.channel_count);
+                matches!(head.mapping_family, 0 | 1 | 255)
+                    && complete
+                    && (channels > 2 || identity)
+                    && (head.mapping_family != 255 || map.stream_count == 1)
                     && u16::from(head.channel_count) == channels
                     && rate == 48_000
                     && head.pre_skip <= 8192
             }
-            "aac" => {
-                let (asc, _) =
-                    oxideav_aac::asc::AudioSpecificConfig::parse(data).map_err(|_e| bad_track())?;
-                asc.aot == 2
-                    && asc.ga_body.frame_length.samples() == 1024
-                    && !asc.ga_body.depends_on_core_coder
-                    && !asc.sbr_present
-                    && !asc.ps_present
-                    && u16::from(asc.channel_configuration) == channels
-                    && asc.sample_rate == rate
+            "alac" => {
+                let decoder =
+                    wavegraph_alac::AlacFrameDecoder::try_new(data).map_err(|_e| bad_track())?;
+                let spec = decoder.spec();
+                self.alac_frames = u32::try_from(decoder.max_frames()).map_err(|_e| bad_track())?;
+                spec.rate == rate
+                    && spec.channels == usize::from(channels)
+                    && (1..=rate).contains(&self.alac_frames)
             }
             "vorbis" => {
                 let headers = oxideav_ogg::mux::xiph_unlace(data).ok_or_else(bad_track)?;
@@ -110,6 +141,9 @@ fn codebooks(packet: &[u8]) -> Result<()> {
 
 #[derive(Default)]
 pub struct Checks {
+    opus_streams: u8,
+    pub(super) pcm_stride: usize,
+    alac_frames: u32,
     mp3_history: usize,
     coded: u32,
     vorbis: Option<Vorbis>,
@@ -119,6 +153,7 @@ pub struct Checks {
 impl Checks {
     pub fn observe(&mut self, audio: &Audio, packet: &Packet) -> Result<()> {
         let n = match audio.codec {
+            "mp1" | "mp2" => check_mpeg(audio, &packet.data)?,
             "mp3" => check_mp3(audio, &packet.data, &mut self.mp3_history)?,
             "flac" => {
                 let header =
@@ -133,17 +168,22 @@ impl Checks {
                 }
                 header.block_size
             }
-            "opus" => {
-                let opus =
-                    oxideav_opus::OpusPacket::parse(&packet.data).map_err(|_e| bad_track())?;
-                let frames = u32::try_from(opus.frame_count()).map_err(|_e| bad_track())?;
-                // All Opus TOC durations are multiples of 2.5 ms at 48 kHz.
-                frames * u32::from(opus.toc.frame_size_tenths_ms) * 48 / 10
+            "opus" => opus_samples(&packet.data, self.opus_streams)?,
+            "alac" => {
+                let n = super::alac::samples(packet, audio.sample_rate)?;
+                if n > self.alac_frames {
+                    return Err(bad_track());
+                }
+                n
             }
             "aac" => 1024,
-            "pcm_s16le" => {
-                let bytes = u32::try_from(packet.data.len()).map_err(|_e| bad_track())?;
-                bytes / (2 * u32::from(audio.channels))
+            "he-aac" => 2048,
+            _ if self.pcm_stride != 0 => {
+                let bytes = packet.data.len();
+                if !bytes.is_multiple_of(self.pcm_stride) {
+                    return Err(bad_track());
+                }
+                u32::try_from(bytes / self.pcm_stride).map_err(|_e| bad_track())?
             }
             "vorbis" => self
                 .vorbis
@@ -169,7 +209,9 @@ impl Checks {
         let valid = *trim.valid.get_or_insert(available);
         let tail = match audio.codec {
             "aac" => 1023,
-            "mp3" => 4095,
+            // A dual-rate SBR edit can discard a complete 2048-sample
+            // access unit in addition to the final partial one.
+            "he-aac" | "mp3" => 4095,
             "opus" | "vorbis" => self.last_samples,
             _ => 0,
         };
@@ -202,5 +244,57 @@ fn check_mp3(audio: &Audio, bytes: &[u8], history: &mut usize) -> Result<u32> {
         .checked_sub(offset + side.byte_len())
         .ok_or_else(bad_track)?;
     *history = (*history + payload).min(512);
+    Ok(h.samples_per_frame())
+}
+
+fn opus_samples(mut data: &[u8], streams: u8) -> Result<u32> {
+    let mut duration = None;
+    // Appendix B framing applies to all but the last stream. Each must
+    // supply the same duration, even when their frame counts differ.
+    for remaining in (0..streams).rev() {
+        let packet = if remaining == 0 {
+            oxideav_opus::OpusPacket::parse(data).map_err(|_e| bad_track())?
+        } else {
+            let parsed = oxideav_opus::parse_self_delimited(data).map_err(|_e| bad_track())?;
+            data = data.get(parsed.consumed..).ok_or_else(bad_track)?;
+            parsed.packet
+        };
+        let frames = u32::try_from(packet.frame_count()).map_err(|_e| bad_track())?;
+        let n = frames * u32::from(packet.toc.frame_size_tenths_ms) * 48 / 10;
+        if duration.replace(n).is_some_and(|old| old != n) {
+            return Err(bad_track());
+        }
+    }
+    duration.ok_or_else(bad_track)
+}
+
+fn check_mpeg(audio: &Audio, bytes: &[u8]) -> Result<u32> {
+    use oxideav_mp3::frame::{Layer, MpegVersion, parse_header};
+    let h = parse_header(bytes).map_err(|_e| bad_track())?;
+    if h.version != MpegVersion::Mpeg1
+        || !matches!(
+            (audio.codec, h.layer),
+            ("mp1", Layer::LayerI) | ("mp2", Layer::LayerII)
+        )
+        || h.frame_len() != Some(bytes.len())
+        || h.sample_rate_hz != audio.sample_rate
+        || u16::from(h.channel_count()) != audio.channels
+    {
+        return Err(bad_track());
+    }
+    // The decoder otherwise conceals CRC failures with silent samples.
+    let header = oxideav_mp1::FrameHeader::parse(bytes).map_err(|_e| bad_track())?;
+    let (prefix, body) = bytes.split_at_checked(4).ok_or_else(bad_track)?;
+    let crc = if h.layer == Layer::LayerI {
+        header.verify_crc(prefix, body)
+    } else {
+        oxideav_mp1::verify_layer2_crc(&header, prefix, body)
+    };
+    if !matches!(
+        crc,
+        Some(oxideav_mp1::CrcStatus::Absent | oxideav_mp1::CrcStatus::Ok(_))
+    ) {
+        return Err(bad_track());
+    }
     Ok(h.samples_per_frame())
 }
