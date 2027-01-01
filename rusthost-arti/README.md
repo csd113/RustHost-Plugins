@@ -158,7 +158,7 @@ The plugin offers one operation, the service `rusthost-arti.onion-service`. Apps
 Build the program, then the package with RustHost's `rusthost-pack`:
 
 ```bash
-cargo build --locked --release -p rusthost-arti
+cargo build --locked --release --manifest-path rusthost-arti/Cargo.toml
 ```
 
 ```bash
@@ -174,13 +174,13 @@ rusthost-pack.exe plugin --manifest rusthost-arti/plugin.toml --binary target/re
 Tests run offline after Cargo has fetched the locked dependencies. Use `--all-features` as in CI to include the native package round trip alongside the connection, identity, forwarding and status tests. Only that test needs the package builder.
 
 ```bash
-cargo test --locked -p rusthost-arti --all-features
+cargo test --locked --manifest-path rusthost-arti/Cargo.toml --all-features
 ```
 
 Check the dependencies for known vulnerabilities in the plugin's folder, where [.cargo/audit.toml](.cargo/audit.toml) lists two approved exceptions with their reasons:
 
 ```bash
-(cd rusthost-arti && cargo audit --file ../Cargo.lock)
+(cd rusthost-arti && cargo audit --file Cargo.lock)
 ```
 
 The tests do not replace a visit through Tor. Before a release, install the package in a separate RustHost instance and open its address with a Tor client that shares nothing with it, such as Tor Browser.

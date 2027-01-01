@@ -14,10 +14,10 @@ Offline files have no managed GitHub provenance. Verify the origin and archive S
 
 ### Unsigned development builds
 
-Build from the workspace with the pinned Rust 1.101.0 toolchain. Use the matching `rusthost-pack` from the engine's `rusthost-package` crate with feature `pack`. Set `DIST` to a fresh private destination. The example uses the native macOS or Linux binary. On Windows supply the `.exe` file.
+Build from the repository root with the pinned Rust 1.101.0 toolchain. Use the matching `rusthost-pack` from the engine's `rusthost-package` crate with feature `pack`. Set `DIST` to a fresh private destination. The example uses the native macOS or Linux binary. On Windows supply the `.exe` file.
 
 ```sh
-cargo build --locked --release -p rusthost-transcode
+cargo build --locked --release --manifest-path rusthost-transcode/Cargo.toml
 target=$(rustc -vV | sed -n 's/^host: //p')
 rusthost-pack plugin --manifest rusthost-transcode/plugin.toml \
   --binary "${CARGO_TARGET_DIR:-target}/release/rusthost-transcode" \

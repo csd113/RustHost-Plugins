@@ -1,12 +1,45 @@
+[workspace]
+resolver = "3"
+
 [package]
 name = "rusthost-acme"
 version = "0.1.0"
 description = "Automatic TLS certificate issuance and renewal for RustHost"
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-repository.workspace = true
+edition = "2024"
+rust-version = "1.101.0"
+license = "MIT"
+repository = "https://github.com/csd113/RustHost-Plugins"
 publish = false
 
-[lints]
-workspace = true
+[profile.release]
+trim-paths = "object"
+
+[lints.rust]
+warnings = { level = "deny", priority = -1 }
+unsafe_code = "forbid"
+raw_borrows_via_references = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+# Selected restriction lints, matching RustHost core.
+as_conversions = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+exit = "deny"
+map_err_ignore = "deny"
+unused_result_ok = "deny"
+dbg_macro = "deny"
+mem_forget = "deny"
+rest_pattern_accessible_field = "deny"
+unnecessary_rest_pattern = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"

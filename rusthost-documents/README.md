@@ -169,11 +169,11 @@ Use `plugin disable rusthost-documents` to pause processing and `plugin enable r
 ## Build and test
 
 ```sh
-cargo fmt -p rusthost-documents --check
-cargo clippy --locked -p rusthost-documents --all-targets --all-features -- \
+cargo fmt --manifest-path rusthost-documents/Cargo.toml --check
+cargo clippy --locked --manifest-path rusthost-documents/Cargo.toml --all-targets --all-features -- \
   -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
-cargo test --locked -p rusthost-documents
-cargo build --release --locked -p rusthost-documents
+cargo test --locked --manifest-path rusthost-documents/Cargo.toml
+cargo build --release --locked --manifest-path rusthost-documents/Cargo.toml
 rusthost-pack plugin --manifest rusthost-documents/plugin.toml \
   --binary target/release/rusthost-documents --target aarch64-apple-darwin --out ./dist
 ```
