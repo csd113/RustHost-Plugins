@@ -2,6 +2,8 @@
 
 Official, optional plugins for [RustHost](https://github.com/csd113/RustHost). Each is a separate native executable that adds one specialized capability without adding its dependencies to the RustHost core.
 
+Find standalone applications and build guides in [RustHost-Apps](https://github.com/csd113/RustHost-Apps). To test plugin integrations with built-in samples, run [Playground](https://github.com/csd113/RustHost-Apps/blob/main/apps/playground/README.md) on a private, disposable loopback host.
+
 > **In development.** Arti, Backup, Image, Transcode, Search and Documents are available for local testing. The other four plugins are scaffolds. Check [Releases](https://github.com/csd113/RustHost-Plugins/releases) for published versions.
 
 ## Future compatibility: portable WebAssembly plugins
