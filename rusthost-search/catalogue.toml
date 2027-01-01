@@ -1,0 +1,2 @@
+[notes]
+"rusthost-search 0.1.0" = "Index application documents locally and search them by keyword or phrase. Results include ranked pages, exact filters and highlighted text, restricted to the access labels supplied by the application."

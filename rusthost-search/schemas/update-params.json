@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "index": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48,
+      "description": "Lowercase letters, digits and hyphens. Created by its first document."
+    },
+    "documents": {
+      "type": "array",
+      "description": "Each replaces any earlier document with the same id.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "title": { "type": "string", "maxLength": 512 },
+          "body": { "type": "string" },
+          "access": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Who may find the document. Labels chosen by the application, such as public or user:12.",
+            "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+          },
+          "fields": {
+            "type": "array",
+            "maxItems": 32,
+            "description": "Exact values for filters. A name may be repeated.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "value": { "type": "string", "minLength": 1, "maxLength": 256 }
+              },
+              "required": ["name", "value"]
+            }
+          }
+        },
+        "required": ["id", "body", "access"]
+      }
+    },
+    "remove": {
+      "type": "array",
+      "description": "Ids of documents to remove. Unknown ids are ignored.",
+      "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+    }
+  },
+  "required": ["index"]
+}
