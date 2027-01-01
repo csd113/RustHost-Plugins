@@ -1,7 +1,7 @@
 // Shared input checks for CI planning and release selection. No third-party
 // JavaScript, workflow expressions or shell interpolation of metadata.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -29,16 +29,32 @@ export function runners(text = readFileSync('.github/scripts/targets.json', 'utf
   return result;
 }
 
-export function plugins(mapping, metadata = JSON.parse(execFileSync('cargo',
-  ['metadata', '--locked', '--no-deps', '--format-version', '1'], { maxBuffer: 8 << 20 }))) {
+export function inventory() {
+  const packages = [];
+  for (const entry of readdirSync('.', { withFileTypes: true })) {
+    const name = entry.name;
+    if (!name.startsWith('rusthost-')) continue;
+    const manifest = resolve(name, 'Cargo.toml');
+    requireThat(pluginId.test(name) && entry.isDirectory() && lstatSync(manifest).isFile() &&
+      lstatSync(join(name, 'Cargo.lock')).isFile(), 'Unexpected plugin directory or Cargo input');
+    const metadata = JSON.parse(execFileSync('cargo',
+      ['metadata', '--locked', '--no-deps', '--format-version', '1', '--manifest-path', manifest],
+      { maxBuffer: 8 << 20 }));
+    const [pkg] = metadata.packages;
+    requireThat(metadata.workspace_root === resolve(name) && metadata.packages.length === 1 &&
+      pkg.name === name && pkg.manifest_path === manifest &&
+      isDeepStrictEqual(metadata.workspace_members, [pkg.id]) &&
+      pkg.dependencies.every(dep => dep.source), 'Expected a single independent plugin');
+    packages.push(pkg);
+  }
+  return packages;
+}
+
+export function plugins(mapping, packages = inventory()) {
   const result = new Map();
-  for (const pkg of metadata.packages) {
-    const { name, manifest_path: path } = pkg;
-    const tool = name === 'release-check';
-    requireThat((tool || pluginId.test(name)) && !result.has(name) &&
-      resolve(path) === join(metadata.workspace_root, tool ? '.github/release-check' : name, 'Cargo.toml'),
-      'Unexpected workspace member');
-    if (tool) continue;
+  for (const pkg of packages) {
+    const { name } = pkg;
+    requireThat(pluginId.test(name) && !result.has(name), 'Unexpected plugin');
     const config = pkg.metadata?.ci;
     requireThat(config === undefined || (config !== null && typeof config === 'object' &&
       !Array.isArray(config) && Object.keys(config).every(k => ['check-targets', 'release-targets'].includes(k))),
@@ -54,7 +70,6 @@ export function plugins(mapping, metadata = JSON.parse(execFileSync('cargo',
     const checks = [...new Set([linux, ...targets('check-targets'), ...releases])];
     result.set(name, { ...pkg, checks, releases });
   }
-  requireThat(result.size > 0 && result.size + 1 === metadata.workspace_members.length,
-    'Incomplete workspace inventory');
+  requireThat(result.size > 0, 'Empty plugin inventory');
   return result;
 }

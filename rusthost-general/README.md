@@ -4,7 +4,7 @@ General provides bounded, in-memory operations for RustHost apps. All operations
 
 ## Installation status
 
-**No RustHost version can install this library as a plugin yet.** At the workspace pin [58875c4](https://github.com/csd113/RustHost/tree/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c) and engine alpha [24125b3](https://github.com/csd113/RustHost/tree/24125b3febeba8637e3d052038a05e070b2e2557), the [plugin SDK](https://github.com/csd113/RustHost/blob/24125b3febeba8637e3d052038a05e070b2e2557/crates/rusthost-plugin/README.md) requires a process. The [package reader](https://github.com/csd113/RustHost/blob/24125b3febeba8637e3d052038a05e070b2e2557/crates/rusthost-package/src/target.rs) checks native executable headers. The [WIT worlds](https://github.com/csd113/RustHost/blob/24125b3febeba8637e3d052038a05e070b2e2557/wit/app.wit) are for applications.
+**No RustHost version can install this library as a plugin yet.** At the repository SDK pin [58875c4](https://github.com/csd113/RustHost/tree/58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c) and engine alpha [24125b3](https://github.com/csd113/RustHost/tree/24125b3febeba8637e3d052038a05e070b2e2557), the [plugin SDK](https://github.com/csd113/RustHost/blob/24125b3febeba8637e3d052038a05e070b2e2557/crates/rusthost-plugin/README.md) requires a process. The [package reader](https://github.com/csd113/RustHost/blob/24125b3febeba8637e3d052038a05e070b2e2557/crates/rusthost-package/src/target.rs) checks native executable headers. The [WIT worlds](https://github.com/csd113/RustHost/blob/24125b3febeba8637e3d052038a05e070b2e2557/wit/app.wit) are for applications.
 
 The engine must define the plugin world, portable package target, validation and loader, including grants, cancellation, execution limits, file slots and secure entropy. Until then there is no plugin manifest, install command, portable `.rhp`, checksum or successful RHA call. Never install a test component or the library as a plugin. The [Playground](https://github.com/csd113/RustHost-Apps/tree/main/apps/playground) lives in RustHost-Apps and does not register General yet.
 
@@ -135,13 +135,13 @@ ZIP supports single-disk, comment-free classic archives with stored or deflated 
 
 ## Local checks on a Mac
 
-Use the pinned Rust toolchain with `wasm32-wasip2` installed and a trusted Wasmtime CLI (tested with 48.0.12). From the workspace root run
+Use the pinned Rust toolchain with `wasm32-wasip2` installed and a trusted Wasmtime CLI (tested with 48.0.12). From the repository root run
 
 ```sh
-cargo build --locked -p rusthost-general --target wasm32-wasip2 --release
-cargo fmt --all --check
-cargo clippy --locked -p rusthost-general --target wasm32-wasip2 --all-targets --all-features -- -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
-CARGO_TARGET_WASM32_WASIP2_RUNNER=wasmtime cargo test --locked -p rusthost-general --target wasm32-wasip2 --lib --all-features
+cargo build --locked --manifest-path rusthost-general/Cargo.toml --target wasm32-wasip2 --release
+cargo fmt --manifest-path rusthost-general/Cargo.toml --all --check
+cargo clippy --locked --manifest-path rusthost-general/Cargo.toml --target wasm32-wasip2 --all-targets --all-features -- -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
+CARGO_TARGET_WASM32_WASIP2_RUNNER=wasmtime cargo test --locked --manifest-path rusthost-general/Cargo.toml --target wasm32-wasip2 --lib --all-features
 ```
 
 The build produces an rlib. The test command runs a WASI test component with no preopened folders. Neither command installs a plugin. Do not infer cross-platform loading from a successful test run.

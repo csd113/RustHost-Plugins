@@ -65,18 +65,19 @@ For an offline file, verify its origin and SHA-256 separately before running `ru
 
 ## Development
 
-The workspace shares one `Cargo.lock`, the lint policy and the pinned Rust toolchain. Each plugin owns its dependencies. The private [release verifier](.github/release-check) uses the same package reader as RustHost and is never linked into a plugin.
+Each plugin is a separate Cargo workspace with its own `Cargo.toml` and `Cargo.lock`. The root workspace builds only the private [release verifier](.github/release-check). All workspaces reuse the repository’s pinned Rust toolchain and `target/` directory. CI checks each plugin’s lint policy and build profile against the root manifest.
+
+Run Cargo inside a plugin directory or specify its manifest from the repository root. For example, to update Image and test its new lockfile, run
 
 ```bash
-cargo check --locked -p rusthost-image
+cargo update --manifest-path rusthost-image/Cargo.toml
+cargo test --locked --manifest-path rusthost-image/Cargo.toml --all-features
 ```
 
-```bash
-cargo fmt --all --check
-```
+Review the [third-party notices](.github/RELEASING.md#maintaining-third-party-notices) when dependencies change. To run formatting, default-feature checks, strict Clippy and tests across the release verifier and every plugin in sequence, run
 
 ```bash
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
+.github/scripts/check.sh
 ```
 
 ## Continuous integration

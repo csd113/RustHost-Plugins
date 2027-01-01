@@ -1,15 +1,15 @@
+[workspace]
+resolver = "3"
+
 [package]
 name = "rusthost-transcode"
 version = "0.1.0"
 description = "Video and audio transcoding for RustHost"
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-repository.workspace = true
+edition = "2024"
+rust-version = "1.101.0"
+license = "MIT"
+repository = "https://github.com/csd113/RustHost-Plugins"
 publish = false
-
-[lints]
-workspace = true
 
 [package.metadata.ci]
 release-targets = [
@@ -21,7 +21,7 @@ release-targets = [
 ]
 
 [dependencies]
-rusthost-plugin.workspace = true
+rusthost-plugin = { git = "https://github.com/csd113/RustHost", rev = "58875c4f32bfefcb94bfe4b157dd5311ec9b6d9c" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 oxideav-core = "0.1.44"
@@ -43,3 +43,36 @@ oxideav-audio-filter = "0.2.0"
 oxideav-vp8 = "=0.2.12"
 oxideav-mp1 = "0.0.8"
 wavegraph-alac = "0.3.0"
+
+[profile.release]
+trim-paths = "object"
+
+[lints.rust]
+warnings = { level = "deny", priority = -1 }
+unsafe_code = "forbid"
+raw_borrows_via_references = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+# Selected restriction lints, matching RustHost core.
+as_conversions = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+exit = "deny"
+map_err_ignore = "deny"
+unused_result_ok = "deny"
+dbg_macro = "deny"
+mem_forget = "deny"
+rest_pattern_accessible_field = "deny"
+unnecessary_rest_pattern = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"

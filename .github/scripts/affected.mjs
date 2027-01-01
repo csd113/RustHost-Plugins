@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
 import { plugins, requireThat, runners } from './metadata.mjs';
 
 const maxBuffer = 16 << 20;
@@ -13,17 +12,13 @@ const hash = data => createHash('sha256').update(data).digest('hex');
 
 // A parse failure only disables selection and caching. Cargo still has to
 // accept the exact lockfile in every selected --locked build.
-export function lockGraph(input, members, { historical = false } = {}) {
+export function lockGraph(input, { name, version }) {
   try {
     const graph = JSON.parse(execFileSync('jq', ['-Rsec', '-f', '.github/scripts/lockfile.jq'],
       { input, maxBuffer, stdio: ['pipe', 'pipe', 'pipe'] }));
-    if (Object.keys(graph).length !== members.size + 1 || !graph['release-check']) return null;
-    for (const { name, version } of members.values()) {
-      // A previous version is itself a change in the dependency closure.
-      // Only the current lock must agree with the checked-out Cargo.toml.
-      if (!graph[name]?.some(([id, v, source]) => id === name && !source && (historical || v === version))) return null;
-    }
-    return graph;
+    if (Object.keys(graph).length !== 1 ||
+      !graph[name]?.some(([id, v, source]) => id === name && !source && v === version)) return null;
+    return graph[name];
   } catch {
     return null;
   }
@@ -45,8 +40,8 @@ function changes(base) {
   return changed;
 }
 
-export function select(members, files, current, previous) {
-  if (!current || !previous) {
+export function select(members, files, current) {
+  if (!current) {
     console.error('Unrecognized lock graph. Checking every plugin without a cache.');
     return [...members.keys()];
   }
@@ -59,15 +54,23 @@ export function select(members, files, current, previous) {
     if (!members.has(owner)) return [...members.keys()];
     direct.add(owner);
   }
-  return [...members.keys()].filter(name => !isDeepStrictEqual(current[name], previous[name]) ||
-    current[name].some(([dependency, , source]) => !source && direct.has(dependency)));
+  return [...members.keys()].filter(name => direct.has(name));
+}
+
+function graphs(members) {
+  const result = new Map();
+  for (const pkg of members.values()) {
+    const graph = lockGraph(readFileSync(pkg.name + '/Cargo.lock'), pkg);
+    if (!graph) return null;
+    result.set(pkg.name, graph);
+  }
+  return result;
 }
 
 export function matrix(args) {
   const mapping = runners();
   const members = plugins(mapping);
-  const current = lockGraph(readFileSync('Cargo.lock'), members);
-  let previous = current;
+  const current = graphs(members);
   let selected;
   const [mode, arg] = args;
   if (mode === '--all' && args.length === 1) {
@@ -77,15 +80,7 @@ export function matrix(args) {
     selected = [arg];
   } else if (mode === '--base' && args.length === 2) {
     const base = git('rev-parse', '--verify', '--end-of-options', `${arg}^{commit}`).toString().trim();
-    const files = changes(base);
-    if (files.includes('Cargo.lock')) {
-      try {
-        previous = lockGraph(git('show', `${base}:Cargo.lock`), members, { historical: true });
-      } catch {
-        previous = null;
-      }
-    }
-    selected = select(members, files, current, previous);
+    selected = select(members, changes(base), current);
   } else {
     throw new Error('Expected --base <commit> | --package <plugin> | --all');
   }
@@ -93,8 +88,8 @@ export function matrix(args) {
   const include = [];
   for (const name of selected) {
     const { checks, manifest_path: path } = members.get(name);
-    const graph = current?.[name];
-    const key = previous && graph?.some(([, , source]) => source) ?
+    const graph = current?.get(name);
+    const key = graph?.some(([, , source]) => source) ?
       hash(JSON.stringify([name, hash(readFileSync(path)), graph])) : '';
     for (const target of checks) {
       include.push({ package: name, target, 'cache-key': key, runner: mapping[target] });
