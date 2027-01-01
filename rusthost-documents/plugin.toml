@@ -2,7 +2,7 @@ format = 1
 id = "rusthost-documents"
 name = "Documents"
 version = "0.1.0"
-description = "Private document previews, text extraction and PDF generation"
+description = "Private document previews, PDF to Markdown, text extraction and PDF generation"
 license = "MIT"
 homepage = "https://github.com/csd113/RustHost-Plugins"
 issues = "https://github.com/csd113/RustHost-Plugins/issues"
@@ -84,6 +84,28 @@ max = 1
 [[operations.outputs]]
 slot = "text"
 media = ["text/plain"]
+min = 1
+max = 1
+
+[[operations]]
+id = "rusthost-documents.pdf-to-markdown"
+summary = "Convert embedded PDF text to Markdown and report pages needing review"
+permission = "Read the chosen PDF and write a Markdown document"
+since = "0.1.0"
+kind = "job"
+callers = ["app", "operator", "plugin"]
+params = "schemas/pages-params.json"
+result = "schemas/pdf-to-markdown-result.json"
+
+[[operations.inputs]]
+slot = "source"
+media = ["application/pdf", "application/octet-stream"]
+min = 1
+max = 1
+
+[[operations.outputs]]
+slot = "markdown"
+media = ["text/markdown"]
 min = 1
 max = 1
 

@@ -1,4 +1,4 @@
-//! The text that a PDF contains, in the order in which the PDF draws it.
+//! Decode positioned PDF glyphs. Plain text keeps the original drawing order.
 
 use hayro::{
     hayro_interpret::{
@@ -54,31 +54,71 @@ pub fn extract(task: &Task, args: Range) -> Result<Extracted> {
 }
 
 fn page_text<'a>(page: &'a Page<'a>, cache: &InterpreterCache<'a>) -> String {
+    let mut reader = PlainText::default();
+    read_page(page, cache, InterpreterSettings::default(), &mut reader);
+    let lines: Vec<_> = reader.text.lines().map(str::trim_end).collect();
+    lines.join("\n").trim().to_owned()
+}
+
+pub trait Sink {
+    fn accepts(&mut self, _run: &GlyphRun<'_, '_>, _mode: &DrawMode) -> bool {
+        true
+    }
+    fn glyph(&mut self, glyph: Letter);
+    fn image(&mut self) {}
+    fn unsupported(&mut self) {}
+}
+
+pub struct Letter {
+    pub text: String,
+    pub start: Point,
+    pub end: Point,
+    pub along: Vec2,
+    pub size: f64,
+    pub font: Option<u128>,
+}
+
+pub fn read_page<'a>(
+    page: &'a Page<'a>,
+    cache: &InterpreterCache<'a>,
+    settings: InterpreterSettings,
+    sink: &mut impl Sink,
+) {
     let (width, height) = page.render_dimensions();
     let mut context = Context::new(
         page.initial_transform(true).to_kurbo(),
         Rect::new(0.0, 0.0, f64::from(width), f64::from(height)),
         cache,
         page.xref(),
-        InterpreterSettings::default(),
+        settings,
     );
-    let mut reader = Reader::default();
+    let mut reader = Reader { sink, filled: None };
     interpret_page(page, &mut context, &mut reader);
-    let lines: Vec<_> = reader.text.lines().map(str::trim_end).collect();
-    lines.join("\n").trim().to_owned()
 }
 
 #[derive(Default)]
-struct Reader {
+struct PlainText {
     text: String,
     /// Where the last glyph ended.
     end: Option<Point>,
+}
+
+struct Reader<'s, T> {
+    sink: &'s mut T,
     /// Only suppress the outline if it repeats the same text at the same place.
     filled: Option<(Point, Vec<Option<BfString>>)>,
 }
 
-impl Reader {
-    fn glyph(&mut self, text: &str, start: Point, end: Point, along: Vec2, size: f64) {
+impl Sink for PlainText {
+    fn glyph(&mut self, glyph: Letter) {
+        let Letter {
+            text,
+            start,
+            end,
+            along,
+            size,
+            font: _,
+        } = glyph;
         if let Some(last) = self.end {
             let gap = start - last;
             let forward = gap.dot(along);
@@ -99,10 +139,14 @@ impl Reader {
     }
 }
 
-impl Device<'_> for Reader {
+impl<T: Sink> Device<'_> for Reader<'_, T> {
     fn draw_glyph_run(&mut self, run: &GlyphRun<'_, '_>, props: DrawProps<'_>, mode: &DrawMode) {
         let glyphs = run.glyphs();
         let Some(first) = glyphs.first() else { return };
+        if !self.sink.accepts(run, mode) {
+            self.filled = None;
+            return;
+        }
         let place = props.transform * first.transform() * Point::ZERO;
         let unicode = || glyphs.iter().map(|glyph| glyph.as_unicode());
         if matches!(mode, DrawMode::Stroke(_))
@@ -113,6 +157,10 @@ impl Device<'_> for Reader {
             return;
         }
         self.filled = matches!(mode, DrawMode::Fill(_)).then(|| (place, unicode().collect()));
+        let font = match &**first {
+            Glyph::Outline(glyph) => Some(glyph.identifier().font_key()),
+            Glyph::Type3(_) => None,
+        };
         for glyph in glyphs {
             // Glyphs are measured in thousandths of the font size.
             let transform = props.transform * glyph.transform();
@@ -120,6 +168,7 @@ impl Device<'_> for Reader {
             let size = (transform * Point::new(0.0, 1000.0) - start).hypot();
             let ahead = transform * Point::new(1000.0, 0.0) - start;
             if !(size > 0.0 && size.is_finite() && ahead.hypot() > 0.0) {
+                self.sink.unsupported();
                 continue;
             }
             let advance = match &**glyph {
@@ -132,7 +181,14 @@ impl Device<'_> for Reader {
                 Some(BfString::String(text)) => text,
                 None => char::REPLACEMENT_CHARACTER.to_string(),
             };
-            self.glyph(&text, start, end, ahead.normalize(), size);
+            self.sink.glyph(Letter {
+                text,
+                start,
+                end,
+                along: ahead.normalize(),
+                size,
+                font,
+            });
         }
     }
 
@@ -147,7 +203,9 @@ impl Device<'_> for Reader {
         _: bool,
     ) {
     }
-    fn draw_image(&mut self, _: Image<'_, '_>, _: ImageDrawProps<'_>) {}
+    fn draw_image(&mut self, _: Image<'_, '_>, _: ImageDrawProps<'_>) {
+        self.sink.image();
+    }
     fn pop_clip(&mut self) {}
     fn pop_transparency_group(&mut self) {}
 }

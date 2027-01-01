@@ -21,15 +21,18 @@ use rusthost_plugin::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-use crate::{MEMORY, Result, api::Settings, compose, internal, limit, markdown, pdf, text};
+use crate::{
+    MEMORY, Result, api::Settings, compose, internal, limit, markdown, pdf, pdf_markdown, text,
+};
 
 pub const FLAG: &str = "--worker";
 
 const MARKDOWN: &str = "rusthost-documents.markdown";
 const PREVIEW: &str = "rusthost-documents.preview";
 const EXTRACT: &str = "rusthost-documents.extract-text";
+const PDF_MARKDOWN: &str = "rusthost-documents.pdf-to-markdown";
 const CREATE: &str = "rusthost-documents.create-pdf";
-pub const OPERATIONS: [&str; 4] = [MARKDOWN, PREVIEW, EXTRACT, CREATE];
+pub const OPERATIONS: [&str; 5] = [MARKDOWN, PREVIEW, EXTRACT, PDF_MARKDOWN, CREATE];
 
 const POLL: Duration = Duration::from_millis(50);
 /// Deeply nested documents need more than the platforms' usual stacks.
@@ -293,6 +296,7 @@ impl Task {
             MARKDOWN => self.answer(|_args: Value| markdown::render(self)),
             PREVIEW => self.answer(|args| pdf::preview(self, args)),
             EXTRACT => self.answer(|args| text::extract(self, args)),
+            PDF_MARKDOWN => self.answer(|args| pdf_markdown::convert(self, args)),
             CREATE => self.answer(|args| compose::create(self, args)),
             _ => Err(CallError::new(code::UNKNOWN_OPERATION, "unknown operation")),
         }
