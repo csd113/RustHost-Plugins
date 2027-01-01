@@ -84,7 +84,7 @@ export function assemble(plan, tools, inputs, out) {
   const read = reader(tools);
   const { files } = source(plan, read);
   const inventory = text(join(plan.id, notices));
-  const lock = read('toml', text('Cargo.lock'));
+  const lock = read('toml', text(join(plan.id, 'Cargo.lock')));
   exact(inputs, plan.targets.map(target => nativeDir(plan, target)));
   mkdirSync(out);
   const records = temporary(stage => {

@@ -34,21 +34,21 @@ runs:
       shell: bash
       env:
         PACKAGE: ${{ inputs.package }}
-      run: cargo fmt -p "$PACKAGE" --check
+      run: cargo fmt --manifest-path "$PACKAGE/Cargo.toml" --check
 
     # Default features; Clippy below covers all features.
     - name: Check
       shell: bash
       env:
         PACKAGE: ${{ inputs.package }}
-      run: cargo check --locked -p "$PACKAGE" --all-targets
+      run: cargo check --locked --manifest-path "$PACKAGE/Cargo.toml" --all-targets
 
     - name: Clippy
       shell: bash
       env:
         PACKAGE: ${{ inputs.package }}
       run: >-
-        cargo clippy --locked -p "$PACKAGE" --all-targets --all-features --
+        cargo clippy --locked --manifest-path "$PACKAGE/Cargo.toml" --all-targets --all-features --
         -D warnings
         -D clippy::all
         -D clippy::pedantic
@@ -59,4 +59,4 @@ runs:
       shell: bash
       env:
         PACKAGE: ${{ inputs.package }}
-      run: cargo test --locked -p "$PACKAGE" --all-features
+      run: cargo test --locked --manifest-path "$PACKAGE/Cargo.toml" --all-features
